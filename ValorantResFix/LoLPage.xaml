@@ -16,6 +16,96 @@
       d:DesignHeight="450" d:DesignWidth="800"
       Title="LoLPage">
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="16,8" MaxWidth="860">
+            <Border Background="#FF1E1E1E" CornerRadius="5" Padding="10,7" Margin="0,0,0,8">
+                <WrapPanel>
+                    <TextBlock Name="GameStatusTxt" Margin="0,2,16,2" FontWeight="SemiBold"/>
+                    <TextBlock Name="BackupStatusTxt" Margin="0,2,16,2"/>
+                    <TextBlock Name="LockStatusTxt" Margin="0,2,16,2"/>
+                    <TextBlock Name="DirtyStatusTxt" Margin="0,2,0,2" Foreground="#FFC078"/>
+                </WrapPanel>
+            </Border>
+            <Border Background="#FF1E1E1E" CornerRadius="5" Padding="10,6" Margin="0,0,0,8">
+                <StackPanel>
+                    <TextBlock Name="CfgPathHeader" Text="Đường dẫn game.cfg:" FontWeight="SemiBold" Foreground="LightSkyBlue"/>
+                    <TextBox Name="PathBox" IsReadOnly="True" Background="Transparent" BorderThickness="0" TextWrapping="Wrap" Margin="0,3"/>
+                    <WrapPanel>
+                        <Button Name="BrowseLoLBtn" Click="BrowseLoLBtn_Click" Height="30" Padding="10,0" Margin="0,3,6,0" Style="{DynamicResource MaterialDesignOutlinedButton}">Chọn file...</Button>
+                        <Button Name="ReloadBtn" Click="ReloadBtn_Click" Height="30" Padding="10,0" Margin="0,3,6,0" Style="{DynamicResource MaterialDesignOutlinedButton}">Tải lại cấu hình</Button>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <WrapPanel Name="SettingsPanel" HorizontalAlignment="Center">
+                <Grid Width="330" Margin="8,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="150"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="34"/>
+                        <RowDefinition Height="34"/>
+                        <RowDefinition Height="34"/>
+                        <RowDefinition Height="34"/>
+                        <RowDefinition Height="34"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Name="DispModeLbl" Text="Chế độ hiển thị" VerticalAlignment="Center"/>
+                    <ComboBox Name="WindowModeCombo" Grid.Column="1" Height="30" VerticalAlignment="Center" SelectionChanged="SettingsChanged" SelectedValuePath="Tag">
+                        <ComboBoxItem Name="ComboFullscreen" Content="Toàn màn hình" Tag="0"/>
+                        <ComboBoxItem Name="ComboBorderless" Content="Không viền" Tag="2"/>
+                        <ComboBoxItem Name="ComboWindowed" Content="Cửa sổ" Tag="1"/>
+                    </ComboBox>
+                    <TextBlock x:Name="ShadowQLbl" Grid.Row="1" VerticalAlignment="Center" Margin="0,0,8,0" Text="Đổ bóng" TextWrapping="Wrap"/>
+                    <ComboBox x:Name="ShadowQBox" Grid.Row="1" Grid.Column="1" Height="30" VerticalAlignment="Center" IsEditable="False" SelectionChanged="SettingsChanged"/>
+                    <TextBlock x:Name="CharQLbl" Grid.Row="2" VerticalAlignment="Center" Margin="0,0,8,0" Text="Chi tiết tướng" TextWrapping="Wrap"/>
+                    <ComboBox x:Name="CharacterQBox" Grid.Row="2" Grid.Column="1" Height="30" VerticalAlignment="Center" IsEditable="False" SelectionChanged="SettingsChanged"/>
+                    <TextBlock x:Name="EnvQLbl" Grid.Row="3" VerticalAlignment="Center" Margin="0,0,8,0" Text="Chi tiết bản đồ" TextWrapping="Wrap"/>
+                    <ComboBox x:Name="EnvironmentQBox" Grid.Row="3" Grid.Column="1" Height="30" VerticalAlignment="Center" IsEditable="False" SelectionChanged="SettingsChanged"/>
+                    <TextBlock x:Name="EffectsQLbl" Grid.Row="4" VerticalAlignment="Center" Margin="0,0,8,0" Text="Chi tiết hiệu ứng" TextWrapping="Wrap"/>
+                    <ComboBox x:Name="EffectsQBox" Grid.Row="4" Grid.Column="1" Height="30" VerticalAlignment="Center" IsEditable="False" SelectionChanged="SettingsChanged"/>
+                </Grid>
+                <StackPanel Width="330" Margin="8,4" VerticalAlignment="Center">
+                    <CheckBox Name="DisableGodraysCheck" Margin="0,4" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                    <CheckBox Name="HideEyeCandyCheck" Margin="0,4" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                    <CheckBox Name="DisableHUDAnimCheck" Margin="0,4" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                    <CheckBox Name="DisableFXAACheck" Margin="0,4" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                    <CheckBox Name="DisableEternalsCheck" Margin="0,4" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                    <CheckBox Name="DisableVSyncCheck" Margin="0,4" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                </StackPanel>
+            </WrapPanel>
+            <TextBlock Name="ConfigWarningTxt" TextWrapping="Wrap" Foreground="#FFC078" Margin="4,0,4,4" Visibility="Collapsed"/>
+            <WrapPanel HorizontalAlignment="Center" Margin="0,4,0,0">
+                <Button Name="SaveBtn" Click="SaveBtn_Click" MinWidth="120" Margin="4" Padding="12,0">Lưu thay đổi</Button>
+                <Button Name="ApplyLowBtn" Click="ApplyLowBtn_Click" MinWidth="140" Margin="4" Padding="12,0" Style="{DynamicResource MaterialDesignOutlinedButton}" Foreground="#87CEFA" BorderBrush="#87CEFA">Tối ưu FPS (Low)</Button>
+                <Button Name="resDefBtn" Click="resDefBtn_Click" MinWidth="168" Margin="4" Padding="12,0" Style="{DynamicResource MaterialDesignOutlinedButton}" Foreground="LightCoral" BorderBrush="LightCoral">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="Restore" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Name="ResDefBtnLoLText" Text="Khôi phục bản sao lưu" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <TextBlock Name="ResultTxt" Margin="4,6,4,0" TextWrapping="Wrap" Foreground="#87CEFA"/>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
+<Page x:Class="ValorantResFix.LoLPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+      xmlns:local="clr-namespace:ValorantResFix"
+      mc:Ignorable="d" 
+      xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+      TextElement.Foreground="{DynamicResource MaterialDesignBody}"
+      TextElement.FontWeight="Regular"
+      TextElement.FontSize="13"
+      TextOptions.TextFormattingMode="Ideal"
+      TextOptions.TextRenderingMode="Auto"
+      Background="#FF151515"
+      FontFamily="{DynamicResource MaterialDesignFont}"
+      d:DesignHeight="450" d:DesignWidth="800"
+      Title="LoLPage">
+
     <Grid>
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="760">
 
