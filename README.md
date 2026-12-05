@@ -7,10 +7,10 @@ An open-source, lightweight all-in-one optimizer for Riot Games titles (**VALORA
 ## 🚀 Tính năng nổi bật (Features)
 
 ### 🎯 VALORANT
-- **Resolution Quality:** Đã tắt chỉnh sửa vì có thể không còn tác dụng. Dùng thiết lập độ phân giải trong game; tool không ghi đè khóa cũ.
-- **Scalability Groups (thử nghiệm):** Chọn mức 0–3 cho các khóa số nguyên có sẵn. Không thêm khóa thiếu; giữ nguyên giá trị chưa chọn. Hiệu quả của từng nhóm trên phiên bản VALORANT hiện tại chưa xác minh.
-- **Đồng bộ đa tài khoản:** Quét file cấu hình và ghi các khóa tương ứng trong danh sách; đọc lại giá trị sau khi lưu để xác nhận nội dung trên đĩa, không phải hiệu quả trong game.
-- **Read-Only:** Khóa file đã thay đổi để hạn chế ghi đè; không đảm bảo game sử dụng giá trị đó.
+- Chọn một tài khoản tìm được trong `%LOCALAPPDATA%\VALORANT\Saved\Config`. File mới sửa gần nhất chỉ là gợi ý, không chắc là tài khoản đang chơi.
+- Chỉnh 13 thiết lập đồ họa trong `Windows\RiotUserSettings.ini`; VSync dùng `WindowsClient\GameUserSettings.ini` của cùng tài khoản. Chỉ ghi lựa chọn đã thay đổi, sau khi đóng game; Full Low ghi các thiết lập khả dụng.
+- Các giá trị dựa trên quan sát của phiên bản game hiện tại; mức lọc 2x và 4x chưa được kiểm chứng. Đọc lại file sau khi lưu không chứng minh game đã áp dụng.
+- File VALORANT không tự bị khóa Chỉ đọc. Nếu bản cũ đã khóa, dùng nút mở khóa cho tài khoản được chọn.
 
 ### ⚔️ LEAGUE OF LEGENDS (Liên Minh Huyền Thoại)
 - **Tối ưu độ trễ (Input Latency):** Thiết lập Fullscreen độc quyền, tắt V-Sync.
@@ -18,7 +18,7 @@ An open-source, lightweight all-in-one optimizer for Riot Games titles (**VALORA
 - **Chống khựng giao tranh:** Tắt thông báo Cột Mốc Thần Thoại (`EternalsMilestoneDisplayMode=0`).
 
 ### 🛡️ Tiện ích chung
-- **Khôi phục bản sao lưu:** Chép lại file được lưu trước lần chỉnh đầu tiên trên mỗi đường dẫn và bỏ thuộc tính Read-Only.
+- **Khôi phục bản sao lưu:** VALORANT khôi phục các khóa đồ họa được hỗ trợ từ bản sao riêng cho từng file; LMHT khôi phục toàn bộ file như trước.
 - **Bảng Lưu ý (Notice):** Tích hợp hướng dẫn sử dụng và lưu ý quan trọng ngay trên giao diện.
 - **Giao diện Tiếng Việt thân thiện:** Dễ sử dụng cho game thủ Việt Nam.
 
@@ -26,7 +26,7 @@ An open-source, lightweight all-in-one optimizer for Riot Games titles (**VALORA
 
 ## 🛡️ An Toàn & Tuân Thủ Riot Vanguard (Safety)
 - **Phạm vi chỉnh sửa:** Không can thiệp bộ nhớ RAM, không inject DLL hay sửa đổi file thực thi của game.
-- Chỉ chỉnh sửa file cấu hình text (`GameUserSettings.ini` và `game.cfg`); không đảm bảo tương thích với chính sách hoặc anti-cheat của Riot.
+- Chỉ chỉnh sửa file cấu hình text (`RiotUserSettings.ini`, `GameUserSettings.ini` và `game.cfg`); không đảm bảo tương thích với chính sách hoặc anti-cheat của Riot.
 
 ---
 
@@ -39,15 +39,16 @@ Nhánh `main` chứa mã nguồn v2.5. Để dùng phiên bản này, mở `Valo
 1. Tắt VALORANT / LMHT trước khi mở tool.
 2. Mở file **`RiotOptimizer.exe`**.
 3. Chọn tab game muốn tối ưu (**VALORANT** hoặc **LEAGUE OF LEGENDS**).
-4. Với VALORANT, chọn mức rồi bấm **Lưu thay đổi** hoặc **Đặt mức 0 (thử nghiệm)**; kết quả chỉ xác nhận giá trị trong file. Với LMHT, dùng preset Low hoặc chỉnh riêng.
-5. Vào game để tự đối chiếu hiệu quả; với VALORANT, nếu đã chỉnh Low từ trước hoặc game bỏ qua khóa, hình ảnh và FPS có thể không thay đổi.
+4. Với VALORANT, chọn đúng tài khoản, điều chỉnh rồi bấm **Lưu thay đổi** hoặc chọn **Full Low**. Các thiết lập không khả dụng được báo riêng. Với LMHT, dùng preset Low hoặc chỉnh riêng.
+5. Mở game và tự đối chiếu các thiết lập. Việc ghi file thành công không chứng minh game đã áp dụng.
 
-Để hoàn tác, bấm **Khôi phục bản sao lưu**. Thao tác này chép lại toàn bộ file từ bản sao, nên các chỉnh sửa thực hiện sau thời điểm sao lưu sẽ mất. Nếu file bị xóa, bấm **Chọn file** rồi nhập đường dẫn ban đầu của file.
+Để hoàn tác, bấm **Khôi phục**. Với VALORANT, chỉ các khóa đồ họa được hỗ trợ được khôi phục, các thiết lập khác được giữ lại. Bản sao mới lưu riêng theo đường dẫn từng file và không ghi đè bản sao cũ; bản sao cũ `Backup.dat` hoặc bản sao của phiên bản trước được giữ nguyên và không tự nhập. Với LMHT, việc khôi phục vẫn thay toàn bộ file như trước.
 
-Nếu đã tối ưu VALORANT bằng v2.0, hãy dùng bản cũ và file `Backup.dat` của đúng bản cài đó để khôi phục cấu hình tương ứng trước khi lưu lần đầu bằng v2.5. Bản v2.5 sao lưu nội dung đang có trên từng đường dẫn. `Backup.dat` chỉ lưu một bộ thiết lập và có thể không khớp với các tài khoản khác.
+Bản sửa này đang chờ build Windows và kiểm tra đầy đủ trong game.
 
 ---
 
 ## 🤝 Credits & Acknowledgments
 - **Original Author & Project:** [xFahim](https://github.com/xFahim) ([xFahim/ValorantResFix](https://github.com/xFahim/ValorantResFix))
 - **Maintained & Expanded as RiotOptimizer by:** [ThagIspace](https://github.com/ThagIspace) ([ThagIspace/RiotOptimizer](https://github.com/ThagIspace/RiotOptimizer))
+

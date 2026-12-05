@@ -118,8 +118,8 @@
                             <Border Background="#FF252525" CornerRadius="6" Padding="12 9" Margin="0 0 0 7">
                                 <StackPanel>
                                     <TextBlock Name="NoticeItem2Title" Text="2. Cơ chế khóa file Chỉ đọc (Read-Only)" FontWeight="Bold" Foreground="White" Margin="0 0 0 3" TextWrapping="Wrap"/>
-                                    <TextBlock Name="NoticeItem2Body1" Text="• Sau khi Lưu hoặc Tối ưu FPS, phần mềm sẽ tự động bật thuộc tính Read-Only cho file cấu hình." TextWrapping="Wrap" Opacity="0.9"/>
-                                    <TextBlock Name="NoticeItem2Body2" Text="• Việc này nhằm hạn chế game ghi đè thiết lập; không đảm bảo mọi chế độ đồ họa có hiệu lực." TextWrapping="Wrap" Opacity="0.9"/>
+                                    <TextBlock Name="NoticeItem2Body1" Text="• VALORANT không tự khóa file; có thể mở khóa file của tài khoản được chọn." TextWrapping="Wrap" Opacity="0.9"/>
+                                    <TextBlock Name="NoticeItem2Body2" Text="• Thiết lập Read-Only của Liên Minh Huyền Thoại vẫn giữ nguyên." TextWrapping="Wrap" Opacity="0.9"/>
                                 </StackPanel>
                             </Border>
 
@@ -127,8 +127,8 @@
                             <Border Background="#FF252525" CornerRadius="6" Padding="12 9" Margin="0 0 0 7">
                                 <StackPanel>
                                     <TextBlock Name="NoticeItem3Title" Text="3. Cách khôi phục bản sao lưu" FontWeight="Bold" Foreground="White" Margin="0 0 0 3" TextWrapping="Wrap"/>
-                                    <TextBlock Name="NoticeItem3Body1" Text="• Nếu bạn muốn chỉnh lại đồ họa trong menu game như bình thường, bấm 'Khôi phục bản sao lưu'." TextWrapping="Wrap" Opacity="0.9"/>
-                                    <TextBlock Name="NoticeItem3Body2" Text="• Tool sẽ tự động mở khóa file (tắt Read-Only) và chép lại bản sao đã lưu của file cấu hình." TextWrapping="Wrap" Opacity="0.9"/>
+                                    <TextBlock Name="NoticeItem3Body1" Text="• VALORANT khôi phục các khóa đồ họa được hỗ trợ từ bản sao của tài khoản." TextWrapping="Wrap" Opacity="0.9"/>
+                                    <TextBlock Name="NoticeItem3Body2" Text="• Với LMHT, khôi phục dùng toàn bộ bản sao cấu hình như trước." TextWrapping="Wrap" Opacity="0.9"/>
                                 </StackPanel>
                             </Border>
 
@@ -136,7 +136,7 @@
                             <Border Background="#FF252525" CornerRadius="6" Padding="12 9" Margin="0 0 0 7">
                                 <StackPanel>
                                     <TextBlock Name="NoticeItem4Title" Text="4. Hỗ trợ nhiều tài khoản (VALORANT)" FontWeight="Bold" Foreground="White" Margin="0 0 0 3" TextWrapping="Wrap"/>
-                                    <TextBlock Name="NoticeItem4Body1" Text="• Ứng dụng tự động tìm các file cấu hình VALORANT và áp dụng thay đổi cho danh sách file hiển thị." TextWrapping="Wrap" Opacity="0.9"/>
+                                    <TextBlock Name="NoticeItem4Body1" Text="• Ứng dụng tìm cấu hình VALORANT và chỉ thay đổi tài khoản được chọn." TextWrapping="Wrap" Opacity="0.9"/>
                                 </StackPanel>
                             </Border>
 
@@ -162,3 +162,4 @@
         </Grid>
     </Grid>
 </Window>
+

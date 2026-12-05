@@ -58,15 +58,15 @@ namespace ValorantResFix
                 NoticeItem1Body2.Text = "• Nếu game đang chạy, khi thoát ra game có thể tự động ghi đè và làm mất các tùy chỉnh vừa áp dụng.";
 
                 NoticeItem2Title.Text = "2. Cơ chế khóa file Chỉ đọc (Read-Only)";
-                NoticeItem2Body1.Text = "• Sau khi Lưu hoặc Tối ưu FPS, phần mềm sẽ tự động bật thuộc tính Read-Only cho file cấu hình.";
-                NoticeItem2Body2.Text = "• Việc này nhằm hạn chế game ghi đè thiết lập; không đảm bảo mọi chế độ đồ họa có hiệu lực.";
+                NoticeItem2Body1.Text = "• VALORANT không tự khóa file; hãy mở khóa file của tài khoản được chọn nếu bản cũ đã bật Chỉ đọc.";
+                NoticeItem2Body2.Text = "• Thiết lập Read-Only của Liên Minh Huyền Thoại vẫn giữ nguyên.";
 
                 NoticeItem3Title.Text = "3. Cách khôi phục bản sao lưu";
-                NoticeItem3Body1.Text = "• Nếu bạn muốn chỉnh lại đồ họa trong menu game như bình thường, bấm 'Khôi phục bản sao lưu'.";
-                NoticeItem3Body2.Text = "• Tool sẽ tự động mở khóa file (tắt Read-Only) và chép lại bản sao đã lưu của file cấu hình.";
+                NoticeItem3Body1.Text = "• VALORANT khôi phục các khóa đồ họa được hỗ trợ từ bản sao riêng của tài khoản.";
+                NoticeItem3Body2.Text = "• Với LMHT, khôi phục dùng toàn bộ bản sao cấu hình như trước.";
 
                 NoticeItem4Title.Text = "4. Hỗ trợ nhiều tài khoản (VALORANT)";
-                NoticeItem4Body1.Text = "• Ứng dụng tự động tìm file cấu hình VALORANT; thay đổi áp dụng cho danh sách file hiển thị.";
+                NoticeItem4Body1.Text = "• Ứng dụng tìm cấu hình VALORANT; thay đổi chỉ áp dụng cho tài khoản được chọn.";
 
                 NoticeItem5Title.Text = "5. Phạm vi chỉnh sửa cấu hình";
                 NoticeItem5Body1.Text = "• Công cụ CHỈ chỉnh sửa các file cấu hình text (.ini / game.cfg) hợp lệ của game.";
@@ -88,15 +88,15 @@ namespace ValorantResFix
                 NoticeItem1Body2.Text = "• If the game is running, it may overwrite your configuration upon closing.";
 
                 NoticeItem2Title.Text = "2. Read-Only file locking mechanism";
-                NoticeItem2Body1.Text = "• After Saving or Applying Low settings, the app locks the config file as Read-Only.";
-                NoticeItem2Body2.Text = "• This is intended to reduce config overwrites; it does not guarantee that all graphics settings take effect.";
+                NoticeItem2Body1.Text = "• VALORANT files are not automatically locked. Unlock the selected account if an older version locked them.";
+                NoticeItem2Body2.Text = "• League of Legends retains its existing Read-Only behavior.";
 
                 NoticeItem3Title.Text = "3. How to restore a backup";
-                NoticeItem3Body1.Text = "• To restore a saved config and configure graphics inside the game normally, click 'Restore Backup'.";
-                NoticeItem3Body2.Text = "• The tool removes the Read-Only lock and restores the saved copy of the config.";
+                NoticeItem3Body1.Text = "• VALORANT restores supported graphics keys from account-specific backups.";
+                NoticeItem3Body2.Text = "• League of Legends continues to restore its complete backed-up configuration.";
 
                 NoticeItem4Title.Text = "4. Multi-account synchronization (VALORANT)";
-                NoticeItem4Body1.Text = "• Automatically discovers VALORANT configuration files; changes apply to the displayed list.";
+                NoticeItem4Body1.Text = "• Discovers VALORANT configurations; changes apply only to the selected account.";
 
                 NoticeItem5Title.Text = "5. Configuration editing scope";
                 NoticeItem5Body1.Text = "• Only modifies standard game client text configuration files (.ini / game.cfg).";
@@ -108,16 +108,7 @@ namespace ValorantResFix
 
         public void StartUP()
         {
-            List<string> settingsFileList = ScanAllDrives();
-
-            if (settingsFileList.Count < 1)
-            {
-                _valPage = new ErrorPage();
-            }
-            else
-            {
-                _valPage = new Home(settingsFileList);
-            }
+            _valPage = new Home(new List<string>());
 
             MyBaseFrame.Navigate(_valPage);
             UpdateTabStyles();
@@ -310,7 +301,7 @@ namespace ValorantResFix
                     "RiotOptimizer v2.5\n\n" +
                     "Công cụ mã nguồn mở tối ưu FPS tất cả-trong-một cho VALORANT và Liên Minh Huyền Thoại.\n\n" +
                     "Tính năng chính:\n" +
-                    "• VALORANT: Chỉnh các nhóm đồ họa có sẵn (thử nghiệm), kiểm tra lại file sau khi lưu. Resolution Quality đã tắt; hiệu quả trong game chưa xác minh.\n" +
+                    "• VALORANT: Chỉnh đồ họa theo tài khoản, xác nhận file sau khi lưu; không tự khóa file. Kiểm tra trong game.\n" +
                     "• Liên Minh Huyền Thoại: Cấu hình giảm trễ input tối đa, tắt ánh sáng mặt trời/sinh vật cảnh, tối ưu giao diện HUD.\n" +
                     "• Khôi phục bản sao lưu cho cả 2 tựa game.\n\n" +
                     "Tác giả & Đóng góp:\n" +
@@ -327,7 +318,7 @@ namespace ValorantResFix
                     "RiotOptimizer v2.5\n\n" +
                     "An open-source all-in-one optimizer for Riot Games titles (VALORANT & League of Legends).\n\n" +
                     "Key Features:\n" +
-                    "• VALORANT: Experimental editing of existing scalability groups, on-disk verification. Resolution Quality is disabled; in-game effects are unverified.\n" +
+                    "• VALORANT: Account-specific graphics editing and on-disk verification; files are not automatically locked. Verify in game.\n" +
                     "• League of Legends: Low-latency presets, godrays/eyecandy removal, HUD optimizations.\n" +
                     "• Backup restoration for both games.\n\n" +
                     "Credits:\n" +
@@ -341,3 +332,4 @@ namespace ValorantResFix
         }
     }
 }
+

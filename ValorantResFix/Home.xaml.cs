@@ -1,445 +1,370 @@
-﻿using IniParser;
-using IniParser.Model;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace ValorantResFix
 {
-    /// <summary>
-    /// Interaction logic for Home.xaml
-    /// </summary>
     public partial class Home : Page
     {
+        const string RiotSection = "Settings";
+        const string VSyncSection = "/Script/ShooterGame.ShooterGameUserSettings";
         internal const string ConfigName = "GameUserSettings.ini";
-        internal const string BackupKind = "valorant";
-
-        private readonly List<string> _fnames;
-        private readonly FileIniDataParser parser = new FileIniDataParser();
-
-        private bool _updating = true;
-        private bool _ready;
-        private static readonly string[] QualityKeys = {
-            "sg.ViewDistanceQuality", "sg.AntiAliasingQuality", "sg.ShadowQuality", "sg.PostProcessQuality",
-            "sg.TextureQuality", "sg.EffectsQuality", "sg.FoliageQuality", "sg.ShadingQuality",
-            "sg.GlobalIlluminationQuality", "sg.ReflectionQuality"
-        };
-        private readonly int?[] _initialValues = new int?[QualityKeys.Length];
-        private readonly int[] _availableCounts = new int[QualityKeys.Length];
-        private readonly string[] _observedValues = new string[QualityKeys.Length];
-        private string _resultVi = "", _resultEn = "";
-        private bool _mixedSettings;
-        private int _readCount;
-        private ComboBox[] QualityBoxes => new[] { ViewDistanceQBox, AntiAliasisBox, ShadowQBox, PostProcessBox, TextureQBox, EffectQBox, FoliageQBox, ShadingQBox, GIQualityBox, ReflectionQBox };
-
-        private static string GetBackupPath(string path)
+        internal const string BackupKind = "valorant-graphics-v25";
+        sealed class Account
         {
-            return ConfigFiles.BackupPath(path, BackupKind);
+            public string Riot, Game, Name;
+            public string Display { get { return Name; } }
         }
+        sealed class Setting
+        {
+            public string Key, Vi, En;
+            public string[] Values, LabelsVi, LabelsEn;
+            public bool VSync;
+            public ComboBox Box;
+            public int Initial = -1;
+            public string Original;
+        }
+        readonly List<Setting> specs = new List<Setting>();
+        List<Account> accounts = new List<Account>();
+        Account selected;
+        bool updating;
+        string discoveryError = "";
+        static readonly string IntPrefix = "EAresIntSettingName::";
+        static readonly string BoolPrefix = "EAresBoolSettingName::";
+        const string Missing = "\u0001";
+        string T(string vi, string en) { return Loc.T(vi, en); }
 
-        public Home(List<string> fl)
+        public Home(List<string> unused)
         {
             InitializeComponent();
-
-            _fnames = fl.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-            Loc.OnLanguageChanged += ApplyLocalization;
-            ApplyLocalization();
-
-            StartUP();
-            UiSettings.TrackStatus(this, RefreshStatus);
+            Add(IntPrefix + "MaterialQuality", "Chất liệu", "Material Quality", new[] { "0", Missing, "1" }, false, "quality");
+            Add(IntPrefix + "TextureQuality", "Kết cấu", "Texture Quality", new[] { "0", Missing, "2" }, false, "quality");
+            Add(IntPrefix + "DetailQuality", "Chi tiết", "Detail Quality", new[] { "0", Missing, "2" }, false, "quality");
+            Add(IntPrefix + "UIQuality", "Giao diện", "UI Quality", new[] { "0", Missing, "2" }, false, "quality");
+            Add(BoolPrefix + "VignetteEnabled", "Vignette", "Vignette", new[] { Missing, "True" }, false, "toggle");
+            Add("bUseVSync", "VSync", "VSync", new[] { "False", "True" }, true, "toggle");
+            Add(IntPrefix + "AntiAliasing", "Khử răng cưa", "Anti-Aliasing", new[] { Missing, "1", "2" }, false, "aa");
+            Add(IntPrefix + "AnisotropicFiltering", "Lọc bất đẳng hướng", "Anisotropic Filtering", new[] { "1", "2", "4", "8", "16" }, false, "af");
+            Add(BoolPrefix + "ImproveClarity", "Tăng độ rõ", "Improve Clarity", new[] { Missing, "True" }, false, "toggle");
+            Add(BoolPrefix + "AdaptiveSharpenEnabled", "Làm nét thử nghiệm", "Experimental Sharpening", new[] { Missing, "True" }, false, "toggle");
+            Add(IntPrefix + "BloomQuality", "Bloom", "Bloom Quality", new[] { "0", Missing }, false, "toggle");
+            Add(BoolPrefix + "DisableDistortion", "Biến dạng", "Distortion", new[] { "True", Missing }, false, "toggle");
+            Add(BoolPrefix + "ShadowsEnabled", "Đổ bóng", "Cast Shadows", new[] { Missing, "True" }, false, "toggle");
+            Loc.OnLanguageChanged += Localize;
+            Rescan(null);
+            Localize();
         }
-
-        private void ApplyLocalization()
+        void Add(string key, string vi, string en, string[] values, bool vsync, string type)
         {
-            if (Loc.IsVi)
+            var s = new Setting { Key = key, Vi = vi, En = en, Values = values, VSync = vsync };
+            if (type == "quality") { s.LabelsVi = new[] { "Thấp", "Trung bình", "Cao" }; s.LabelsEn = new[] { "Low", "Medium", "High" }; }
+            else if (type == "toggle") { s.LabelsVi = new[] { "Tắt", "Bật" }; s.LabelsEn = new[] { "Off", "On" }; }
+            else if (type == "aa") { s.LabelsVi = new[] { "Không", "MSAA 2x", "MSAA 4x" }; s.LabelsEn = new[] { "None", "MSAA 2x", "MSAA 4x" }; }
+            else { s.LabelsVi = s.LabelsEn = new[] { "1x", "2x", "4x", "8x", "16x" }; }
+            specs.Add(s);
+        }
+        void Localize()
+        {
+            Hint.Text = T("Chọn một tài khoản. File mới sửa gần nhất chỉ là gợi ý, không đảm bảo là tài khoản đang chơi. Giá trị mặc định được ghi nhận có thể thay đổi theo phiên bản game; lọc 2x/4x chưa kiểm chứng.", "Select one account. The most recently modified file is a suggestion, not necessarily the active account. Observed defaults may differ by game version; filtering 2x/4x is unverified.");
+            Reload.Content = T("Tải lại", "Reload"); Save.Content = T("Lưu thay đổi", "Save changes"); Low.Content = "Full Low";
+            Restore.Content = T("Khôi phục", "Restore"); Unlock.Content = T("Mở khóa file", "Unlock files");
+            Restore.ToolTip = T("Chỉ khôi phục các khóa đồ họa được hỗ trợ từ bản sao riêng của tài khoản.", "Restore only supported graphics keys from this account's backups.");
+            Unlock.ToolTip = T("Bỏ Chỉ đọc cho các file của tài khoản đang chọn.", "Remove Read-Only from the selected account's files.");
+            RebuildRows(); Refresh();
+        }
+        void RebuildRows()
+        {
+            updating = true; Settings.Children.Clear();
+            foreach (var s in specs)
             {
-                TotalAccountsLbl.Text = "File cấu hình:";
-                SaveBtn.Content = "Lưu thay đổi";
-                SaveBtn.ToolTip = "Chỉ ghi thông số đã thay đổi và có sẵn trong file";
-                ApplyLowBtn.Content = "Đặt mức 0 (thử nghiệm)";
-                ApplyLowBtn.ToolTip = "Đặt các nhóm có sẵn về 0; chưa xác minh hiệu quả trong game";
-                ResDefBtnText.Text = "Khôi phục bản sao lưu";
-                BrowseBtn.Content = "Chọn file...";
-                resDefBtn.ToolTip = "Khôi phục các file có bản sao lưu và mở khóa file";
-                ValScaleHintTxt.Text = "Thử nghiệm: mức 0–3, chỉ ghi khóa có sẵn. Khóa thiếu hoặc không hợp lệ được bỏ qua. Game có thể bỏ qua các mức này.";
+                int selection = s.Box == null ? s.Initial : s.Box.SelectedIndex - 1;
+                var grid = new Grid { Width = 330, Margin = new Thickness(8, 3, 8, 3) };
+                grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
+                var label = new TextBlock { Text = T(s.Vi, s.En), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                var box = new ComboBox { Height = 30, Tag = s, ToolTip = s.Key };
+                box.Items.Add(T("Không rõ / giữ nguyên", "Unknown / unchanged"));
+                foreach (string item in Loc.IsVi ? s.LabelsVi : s.LabelsEn) box.Items.Add(item);
+                box.SelectedIndex = selection >= 0 && selection < s.Values.Length ? selection + 1 : 0;
+                box.IsEnabled = selected != null && s.Original != null;
+                box.SelectionChanged += Changed; s.Box = box;
+                Grid.SetColumn(box, 1); grid.Children.Add(label); grid.Children.Add(box); Settings.Children.Add(grid);
             }
-            else
-            {
-                TotalAccountsLbl.Text = "Config files:";
-                SaveBtn.Content = "Save Changes";
-                SaveBtn.ToolTip = "Write changed existing settings only";
-                ApplyLowBtn.Content = "Set level 0 (experimental)";
-                ApplyLowBtn.ToolTip = "Set existing groups to 0; in-game effects are unverified";
-                ResDefBtnText.Text = "Restore Backup";
-                BrowseBtn.Content = "Browse...";
-                resDefBtn.ToolTip = "Restore and unlock configs with backups";
-                ValScaleHintTxt.Text = "Experimental: levels 0–3, existing keys only. Missing or invalid keys are skipped. The game may ignore these levels.";
-            }
-            ReloadBtn.Content = Loc.T("Tải lại cấu hình", "Reload config");
-            FilesExpander.Header = Loc.T("Danh sách file cấu hình", "Listed config files");
-            ResolutionLbl.Text = Loc.T("Resolution Quality: đã tắt vì có thể không còn tác dụng. Hãy chỉnh độ phân giải trong game.", "Resolution Quality: disabled because it may no longer work. Use the in-game resolution setting.");
-            ViewDistanceLbl.Text = Loc.T("Khoảng cách hiển thị", "View distance");
-            AntiAliasingLbl.Text = Loc.T("Khử răng cưa", "Anti-aliasing");
-            ShadowLbl.Text = Loc.T("Đổ bóng", "Shadows");
-            PostProcessLbl.Text = Loc.T("Hậu kỳ", "Post-processing");
-            TextureLbl.Text = Loc.T("Chất lượng kết cấu", "Textures");
-            EffectLbl.Text = Loc.T("Hiệu ứng", "Effects");
-            FoliageLbl.Text = Loc.T("Thảm thực vật", "Foliage");
-            ShadingLbl.Text = Loc.T("Đổ màu", "Shading");
-            GILbl.Text = Loc.T("Chiếu sáng toàn cục", "Global illumination");
-            ReflectionLbl.Text = Loc.T("Phản chiếu", "Reflections");
-            bool wasUpdating = _updating;
-            _updating = true;
-            for (int i = 0; i < QualityKeys.Length; i++)
-                SetQualityBox(i, UiSettings.Selected(QualityBoxes[i]));
-            _updating = wasUpdating;
-            RefreshStatus();
+            updating = false;
         }
-
-        private bool HasChanges => _ready && PendingChanges().Count > 0;
-
-        private Dictionary<string, int> PendingChanges()
+        bool Dirty { get { return specs.Any(s => s.Box != null && s.Box.SelectedIndex > 0 && s.Box.SelectedIndex - 1 != s.Initial); } }
+        bool Discard() { return !Dirty || MessageBox.Show(T("Bỏ các thay đổi chưa lưu?", "Discard unsaved changes?"), T("Xác nhận", "Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes; }
+        void Changed(object sender, SelectionChangedEventArgs e) { if (!updating) Refresh(); }
+        void Refresh()
         {
-            var changes = new Dictionary<string, int>();
-            for (int i = 0; i < QualityKeys.Length; i++)
-            {
-                int? value = UiSettings.Selected(QualityBoxes[i]);
-                if (_availableCounts[i] > 0 && value.HasValue && value.Value >= 0 &&
-                    value.Value <= 3 && value != _initialValues[i])
-                    changes.Add(QualityKeys[i], value.Value);
-            }
-            return changes;
+            Paths.Text = selected == null ? T("Không tìm thấy cấu hình tài khoản.", "No account configuration found.") : "RiotUserSettings.ini: " + selected.Riot + "\nGameUserSettings.ini: " + (selected.Game ?? T("không tìm thấy", "not found"));
+            string lockInfo = "";
+            if (selected != null) foreach (string p in new[] { selected.Riot, selected.Game }.Where(x => x != null))
+                try { if ((File.GetAttributes(p) & FileAttributes.ReadOnly) != 0) lockInfo += "\n" + T("Chỉ đọc: ", "Read-Only: ") + p; } catch (Exception ex) { lockInfo += "\n" + p + ": " + ex.Message; }
+            Status.Text = lockInfo + (Dirty ? T("Có thay đổi chưa lưu. ", "Unsaved changes. ") : "") + T("Kết quả lưu chỉ xác nhận trên đĩa, không xác nhận trong game.", "Saving verifies the file on disk, not in-game application.") + (discoveryError.Length == 0 ? "" : "\n" + discoveryError);
+            Save.IsEnabled = selected != null && Dirty; Low.IsEnabled = selected != null; Restore.IsEnabled = selected != null; Unlock.IsEnabled = selected != null;
         }
-
-        private void SetQualityBox(int index, int? selected)
+        void Rescan(string previous)
         {
-            var box = QualityBoxes[index];
-            var choices = new List<UiSettings.Choice>
-            {
-                new UiSettings.Choice { Value = -1, Label = _availableCounts[index] == 0
-                    ? Loc.T("Không có", "Unavailable")
-                    : Loc.T("Giữ nguyên", "Keep unchanged") }
-            };
-            string[] labels = { Loc.T("Thấp", "Low"), Loc.T("Trung bình", "Medium"), Loc.T("Cao", "High"), "Ultra" };
-            for (int value = 0; value <= 3; value++)
-                choices.Add(new UiSettings.Choice { Value = value, Label = value + " — " + labels[value] });
-            box.DisplayMemberPath = "Label";
-            box.SelectedValuePath = "Value";
-            box.ItemsSource = choices;
-            box.SelectedValue = selected.HasValue && selected.Value >= 0 && selected.Value <= 3
-                ? selected.Value : -1;
-            box.IsEnabled = _availableCounts[index] > 0;
-            box.ToolTip = QualityKeys[index] + ": " + _availableCounts[index] + "/" + _fnames.Count +
-                Loc.T(" file có giá trị đọc được. Giá trị: ", " files have a readable value. Values: ") +
-                (_observedValues[index] ?? "—") + Loc.T(". Chưa xác minh trong game.", ". Not verified in-game.");
-        }
-
-        private void SettingsChanged(object sender, RoutedEventArgs e)
-        {
-            if (!_updating && _ready) UpdateDirty();
-        }
-
-        private void UpdateDirty()
-        {
-            DirtyStatusTxt.Text = HasChanges ? Loc.T("Chưa lưu", "Unsaved") : "";
-            SaveBtn.IsEnabled = HasChanges;
-            ApplyLowBtn.IsEnabled = _ready && _availableCounts.Any(count => count > 0);
-            ConfigWarningTxt.Text = Loc.T("Không tìm thấy nhóm đồ họa có thể chỉnh trong danh sách file.", "No editable scalability groups found in the listed files.");
-            ConfigWarningTxt.Visibility = _ready && !_availableCounts.Any(count => count > 0)
-                ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        private void RefreshStatus()
-        {
-            if (_fnames == null) return;
-            UiSettings.RefreshStatus(_fnames, GetBackupPath, IsValorantRunning(), GameStatusTxt, BackupStatusTxt, LockStatusTxt);
-            TotalFileTxt.Text = _readCount + "/" + _fnames.Count;
-            resDefBtn.IsEnabled = _fnames.Any(p => File.Exists(GetBackupPath(p))) || HasLegacyBackup();
-            ResultTxt.Text = Loc.T(_resultVi, _resultEn);
-            SourceTxt.Text = !_ready ? Loc.T("Không đọc được cấu hình.", "No readable config.") :
-                (_mixedSettings ? Loc.T("Các file khác nhau: Giữ nguyên = không ghi đè.", "Configs differ: Keep unchanged preserves existing values.") :
-                Loc.T("Giá trị đọc từ file; chưa xác nhận trong game.", "Values read from files; not confirmed in-game."));
-            UpdateDirty();
-        }
-
-        private void SetResult(string vi, string en)
-        {
-            _resultVi = vi;
-            _resultEn = en;
-            RefreshStatus();
-        }
-
-        private void ReloadBtn_Click(object sender, RoutedEventArgs e)
-        {
-            if (UiSettings.ConfirmDiscard(HasChanges)) StartUP();
-        }
-
-        private bool ConfirmTargets()
-        {
-            return _fnames.Count <= 1 || MessageBox.Show(
-                Loc.T("Ghi các thông số đã chọn vào các file có khóa tương ứng trong danh sách (", "Write selected settings to files containing the corresponding keys (") + _fnames.Count +
-                Loc.T(" file)?", " files)?"),
-                Loc.T("Xác nhận phạm vi", "Confirm targets"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                MessageBoxResult.No) == MessageBoxResult.Yes;
-        }
-
-        private static int? ReadQuality(IniData data, string key)
-        {
-            if (!data.Sections.ContainsSection("ScalabilityGroups")) return null;
-            var section = data["ScalabilityGroups"];
-            if (!section.ContainsKey(key)) return null;
-            int value;
-            return int.TryParse(section[key], System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out value) ? (int?)value : null;
-        }
-
-        private bool IsValorantRunning()
-        {
+            discoveryError = ""; var found = new List<Account>();
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VALORANT", "Saved", "Config");
             try
             {
-                foreach (var name in new[] { "VALORANT-Win64-Shipping", "VALORANT" })
+                if (Directory.Exists(root)) foreach (string dir in Directory.GetDirectories(root))
                 {
-                    var processes = Process.GetProcessesByName(name);
-                    bool found = processes.Length > 0;
-                    foreach (var process in processes) process.Dispose();
-                    if (found) return true;
+                    try
+                    {
+                        string name = Path.GetFileName(dir);
+                        if (name.IndexOf("crashreportclient", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("backup", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
+                        string riot = Path.Combine(dir, "Windows", "RiotUserSettings.ini");
+                        if (!File.Exists(riot)) continue;
+                        string game = Path.Combine(dir, "WindowsClient", "GameUserSettings.ini");
+                        found.Add(new Account { Name = name, Riot = riot, Game = File.Exists(game) ? game : null });
+                    }
+                    catch (Exception ex) { discoveryError += "\n" + ex.Message; }
                 }
-                return false;
             }
-            catch
-            {
-                return false;
-            }
+            catch (Exception ex) { discoveryError = ex.Message; }
+            accounts = found.GroupBy(a => Path.GetFullPath(a.Riot), StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderByDescending(a => { try { return File.GetLastWriteTimeUtc(a.Riot); } catch { return DateTime.MinValue; } }).ToList();
+            updating = true; Accounts.ItemsSource = accounts; selected = accounts.FirstOrDefault(a => string.Equals(a.Riot, previous, StringComparison.OrdinalIgnoreCase)) ?? accounts.FirstOrDefault(); Accounts.SelectedItem = selected; updating = false;
+            LoadAccount();
         }
-
-        private void StartUP()
+        void LoadAccount()
         {
-            _updating = true;
-            _ready = false;
-            _resultVi = _resultEn = "";
-            _mixedSettings = false;
-            var failedFiles = new List<string>();
-            var loaded = new List<IniData>();
-            foreach (var path in _fnames)
+            foreach (var s in specs) { s.Initial = -1; s.Original = null; s.Box = null; }
+            var errors = new List<string>();
+            if (selected != null)
             {
-                try { loaded.Add(parser.ReadFile(path)); }
-                catch (Exception ex) { failedFiles.Add(path + ": " + ex.Message); }
+                foreach (bool game in new[] { false, true })
+                {
+                    string path = game ? selected.Game : selected.Riot;
+                    if (path == null) continue;
+                    try
+                    {
+                        var ini = IniFile.Read(path);
+                        string section = game ? VSyncSection : RiotSection;
+                        foreach (var s in specs.Where(x => x.VSync == game))
+                        {
+                            string value = ini.Get(section, s.Key);
+                            if (game && value == Missing) continue;
+                            s.Original = value;
+                            s.Initial = Array.FindIndex(s.Values, v => string.Equals(v, value, StringComparison.OrdinalIgnoreCase));
+                        }
+                    }
+                    catch (Exception ex) { errors.Add(path + ": " + ex.Message); }
+                }
             }
-
-            _readCount = loaded.Count;
-            FilesList.ItemsSource = _fnames.ToArray();
-            _ready = loaded.Count > 0;
-            SettingsPanel.IsEnabled = _ready;
-            for (int i = 0; i < QualityKeys.Length; i++)
-            {
-                var values = loaded.Select(data => ReadQuality(data, QualityKeys[i])).ToList();
-                var present = values.Where(value => value.HasValue).Select(value => value.Value).ToList();
-                _availableCounts[i] = present.Count;
-                _observedValues[i] = present.Count == 0 ? "—" : string.Join(", ", present.Distinct().OrderBy(value => value));
-                _initialValues[i] = present.Count > 0 && present.Distinct().Count() == 1 &&
-                    present[0] >= 0 && present[0] <= 3 ? (int?)present[0] : null;
-                if (values.Distinct().Count() > 1) _mixedSettings = true;
-                SetQualityBox(i, _initialValues[i]);
-            }
-
-            _updating = false;
-            RefreshStatus();
-            if (failedFiles.Count > 0)
-                MessageBox.Show(
-                    Loc.T("Chưa đọc được các file sau. Bạn vẫn có thể khôi phục file có bản sao lưu:\n",
-                          "The following files could not be read. You can still restore files with a backup:\n") + string.Join("\n", failedFiles),
-                    Loc.T("Cảnh báo", "Warning"));
+            RebuildRows(); Refresh();
+            if (errors.Count > 0) MessageBox.Show(string.Join("\n", errors), T("Không đọc được cấu hình", "Cannot read configuration"));
         }
-
-        private bool ConfirmGameClosed()
+        void AccountChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!IsValorantRunning()) return true;
-            MessageBox.Show(
-                Loc.T("Hãy đóng VALORANT trước khi lưu để tránh game ghi đè cấu hình.", "Close VALORANT before saving to avoid configuration overwrites."),
-                Loc.T("VALORANT đang chạy", "VALORANT running"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (updating) return;
+            var next = Accounts.SelectedItem as Account;
+            if (!Discard()) { updating = true; Accounts.SelectedItem = selected; updating = false; return; }
+            selected = next; Result.Text = ""; LoadAccount();
+        }
+        void Reload_Click(object sender, RoutedEventArgs e) { if (!Discard()) return; string path = selected == null ? null : selected.Riot; Result.Text = ""; Rescan(path); }
+        static bool GameRunning()
+        {
+            foreach (var name in new[] { "VALORANT-Win64-Shipping", "VALORANT" })
+            {
+                var processes = Process.GetProcessesByName(name); bool found = processes.Length != 0;
+                foreach (var p in processes) p.Dispose(); if (found) return true;
+            }
             return false;
         }
-
-        private void SaveBtn_Click(object sender, RoutedEventArgs e)
+        bool CanWrite()
         {
-            var changes = PendingChanges();
-            if (changes.Count == 0 || !ConfirmGameClosed() || !ConfirmTargets()) return;
-            SaveChanges(changes);
+            try { if (!GameRunning()) return true; }
+            catch (Exception ex) { MessageBox.Show(ex.Message); return false; }
+            MessageBox.Show(T("Hãy đóng VALORANT trước khi thay đổi cấu hình.", "Close VALORANT before changing the configuration.")); return false;
         }
-
-        private void ApplyLowBtn_Click(object sender, RoutedEventArgs e)
+        void Save_Click(object sender, RoutedEventArgs e)
         {
-            if (!UiSettings.ConfirmDiscard(HasChanges) || !ConfirmGameClosed()) return;
-            var changes = QualityKeys.Where((key, i) => _availableCounts[i] > 0)
-                .ToDictionary(key => key, key => 0);
-            if (changes.Count == 0) return;
-            if (MessageBox.Show(
-                Loc.T("Đặt các nhóm có sẵn về 0? Đây chỉ là thử nghiệm; game có thể không áp dụng và FPS có thể không đổi. Resolution Quality sẽ không bị chỉnh.",
-                      "Set existing groups to 0? This is experimental; the game may ignore them and FPS may not change. Resolution Quality will not be modified."),
-                Loc.T("Xác nhận", "Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes ||
-                !ConfirmTargets()) return;
-            SaveChanges(changes);
+            if (selected == null || !CanWrite()) return;
+            var changes = specs.Where(s => s.Box.IsEnabled && s.Box.SelectedIndex > 0 && s.Box.SelectedIndex - 1 != s.Initial).ToDictionary(s => s, s => s.Values[s.Box.SelectedIndex - 1]);
+            Apply(changes, true);
         }
-
-        private void resDefBtn_Click(object sender, RoutedEventArgs e)
+        void Low_Click(object sender, RoutedEventArgs e)
         {
-            if (IsValorantRunning())
+            if (selected == null || !Discard() || !CanWrite()) return;
+            if (MessageBox.Show(T("Áp dụng Full Low cho tài khoản đã chọn?", "Apply Full Low to the selected account?"), "Full Low", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var changes = specs.Where(s => s.Original != null).ToDictionary(s => s, s => s.Values[0]);
+            Apply(changes, true);
+        }
+        void Apply(Dictionary<Setting, string> changes, bool checkOriginal)
+        {
+            var results = new List<string>();
+            foreach (bool game in new[] { false, true })
             {
-                var answer = MessageBox.Show(
-                    Loc.T("VALORANT hiện đang chạy!\n\nVui lòng đóng VALORANT trước khi khôi phục thiết lập.\n\nBạn có muốn tiếp tục không?",
-                          "VALORANT is currently running!\n\nPlease close VALORANT before restoring settings.\n\nDo you want to restore anyway?"),
-                    Loc.T("Cảnh báo: VALORANT đang chạy", "VALORANT Running"),
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-                if (answer != MessageBoxResult.Yes) return;
-            }
-
-            var missing = new List<string>();
-            var available = new List<string>();
-            foreach (string path in _fnames)
-            {
-                (File.Exists(GetBackupPath(path)) ? available : missing).Add(path);
-            }
-            if (available.Count == 0)
-            {
-                string warningText = Loc.T("Không có bản sao lưu cho các file đã chọn.", "No backups exist for the selected files.");
-                if (HasLegacyBackup())
-                    warningText += "\n\n" + LegacyBackupNotice();
-                MessageBox.Show(warningText, Loc.T("Lỗi", "Error"));
-                return;
-            }
-            string warning = Loc.T(
-                "Khôi phục sẽ ghi đè toàn bộ file cấu hình bằng bản sao lưu. Các thay đổi khác trong game sau khi sao lưu sẽ bị mất.",
-                "Restoring replaces the entire configuration file with its backup. Other in-game changes made after the backup will be lost.");
-            warning += Loc.T("\n\nCác file sẽ được khôi phục:\n", "\n\nFiles to restore:\n") + string.Join("\n", available);
-            if (missing.Count > 0)
-                warning += Loc.T("\n\nCác file không có bản sao lưu sẽ được bỏ qua:\n", "\n\nFiles without backups will be skipped:\n") + string.Join("\n", missing);
-            if (MessageBox.Show(warning, Loc.T("Xác nhận khôi phục", "Confirm restore"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-
-            var errors = new List<string>();
-            int restored = 0;
-            foreach (string path in available)
-            {
+                var group = changes.Where(x => x.Key.VSync == game).ToList(); if (group.Count == 0) continue;
+                string path = game ? selected.Game : selected.Riot; string section = game ? VSyncSection : RiotSection;
                 try
                 {
-                    ConfigFiles.Restore(path, GetBackupPath(path));
-                    restored++;
+                    if (path == null) throw new IOException("Missing file");
+                    if (!CanWrite()) { results.Add(path + ": " + T("đã dừng; game đang chạy hoặc không kiểm tra được", "stopped; game is running or process check failed")); break; }
+                    var ini = IniFile.Read(path);
+                    foreach (var pair in group)
+                        if (checkOriginal && !string.Equals(ini.Get(section, pair.Key.Key), pair.Key.Original, StringComparison.Ordinal))
+                            throw new IOException(T("Giá trị đã thay đổi bên ngoài; tải lại trước khi lưu: ", "Value changed externally; reload before saving: ") + pair.Key.Key);
+                    var values = group.ToDictionary(x => x.Key.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
+                    ini.Set(section, values, game); ini.Write(path, ConfigFiles.BackupPath(path, BackupKind));
+                    var verify = IniFile.Read(path);
+                    foreach (var pair in group) if (!string.Equals(verify.Get(section, pair.Key.Key), pair.Value, StringComparison.OrdinalIgnoreCase)) throw new IOException("Verification failed: " + pair.Key.Key);
+                    updating = true;
+                    foreach (var pair in group) { pair.Key.Original = pair.Value; pair.Key.Initial = Array.FindIndex(pair.Key.Values, v => string.Equals(v, pair.Value, StringComparison.OrdinalIgnoreCase)); pair.Key.Box.SelectedIndex = pair.Key.Initial + 1; pair.Key.Box.IsEnabled = true; }
+                    updating = false;
+                    results.Add(path + ": " + T("đã lưu và đọc lại", "saved and read back"));
                 }
-                catch (Exception ex)
-                {
-                    errors.Add(path + ": " + ex.Message);
-                }
+                catch (Exception ex) { results.Add(path + ": " + T("lỗi: ", "error: ") + ex.Message); }
             }
-            StartUP();
-            string result = Loc.T("Đã khôi phục: ", "Restored: ") + restored + "/" + available.Count;
-            if (missing.Count > 0) result += Loc.T("\nKhông có bản sao lưu: ", "\nMissing backups: ") + missing.Count;
-            if (errors.Count > 0) result += Loc.T("\nLỗi:\n", "\nErrors:\n") + string.Join("\n", errors);
-            if (errors.Count > 0 || missing.Count > 0)
-                MessageBox.Show(result, Loc.T("Kết quả khôi phục", "Restore result"));
-            SetResult("Đã khôi phục: " + restored + "/" + available.Count,
-                      "Restored: " + restored + "/" + available.Count);
+            if (changes.Count == 0) results.Add(T("Không có thay đổi có thể ghi.", "No writable changes."));
+            foreach (var s in specs.Where(s => s.Original == null)) results.Add(T("Không khả dụng: ", "Unavailable: ") + T(s.Vi, s.En));
+            Refresh(); Result.Text = string.Join("\n", results);
         }
-
-        private void BrowseBtn_Click(object sender, RoutedEventArgs e)
+        void Restore_Click(object sender, RoutedEventArgs e)
         {
-            try
+            if (selected == null || !Discard() || !CanWrite()) return;
+            if (MessageBox.Show(T("Chỉ khôi phục các khóa đồ họa được hỗ trợ trong hai file của tài khoản này; các thiết lập khác được giữ lại. Bản sao cũ không bị thay thế. Tiếp tục?", "Restore only supported graphics keys in this account's two files, preserving other settings? Existing backups remain unchanged."), T("Xác nhận", "Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var errors = new List<string>(); var changes = new Dictionary<Setting, string>();
+            foreach (bool game in new[] { false, true })
             {
-                string path = ConfigFiles.Browse(ConfigName, BackupKind);
-                if (path == null || !UiSettings.ConfirmDiscard(HasChanges)) return;
-                if (!_fnames.Contains(path, StringComparer.OrdinalIgnoreCase))
-                    _fnames.Add(path);
-                StartUP();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(Loc.T("Lỗi khi mở file: ", "Error opening file: ") + ex.Message, Loc.T("Lỗi", "Error"));
-            }
-        }
-
-        private static bool HasLegacyBackup()
-        {
-            return File.Exists("Backup.dat") ||
-                   File.Exists(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Backup.dat"));
-        }
-
-        private static string LegacyBackupNotice()
-        {
-            return Loc.T(
-                "Đã tìm thấy Backup.dat của bản cũ. Nếu đã tối ưu bằng bản cũ, hãy dùng bản cũ để khôi phục trên đúng cấu hình trước khi lưu bằng bản này. Bản này sẽ sao lưu nội dung hiện có của từng file.",
-                "A legacy Backup.dat was found. If you applied settings with the old version, use that version to restore the matching config before saving here. This version backs up each file's current contents.");
-        }
-
-        private void SaveChanges(Dictionary<string, int> changes)
-        {
-            if (HasLegacyBackup() && _fnames.Any(path => File.Exists(path) && !File.Exists(GetBackupPath(path))))
-            {
-                if (MessageBox.Show(LegacyBackupNotice(), Loc.T("Tiếp tục lưu?", "Continue saving?"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-                    return;
-            }
-
-            int written = 0, verified = 0, skipped = 0, skippedKeys = 0;
-            var errors = new List<string>();
-            foreach (string path in _fnames)
-            {
+                string path = game ? selected.Game : selected.Riot;
+                if (path == null) { errors.Add("GameUserSettings.ini: " + T("không có file", "file missing")); continue; }
+                string backup = ConfigFiles.BackupPath(path, BackupKind);
                 try
                 {
-                    var data = parser.ReadFile(path);
-                    var applicable = changes.Where(pair => ReadQuality(data, pair.Key).HasValue).ToList();
-                    skippedKeys += changes.Count - applicable.Count;
-                    if (applicable.Count == 0)
+                    if (!File.Exists(backup)) throw new IOException(T("không có bản sao lưu mới", "no new-format backup"));
+                    var ini = IniFile.Read(backup); string section = game ? VSyncSection : RiotSection;
+                    foreach (var s in specs.Where(x => x.VSync == game))
                     {
-                        skipped++;
+                        string value = ini.Get(section, s.Key);
+                        if (game && value == Missing) throw new IOException("VSync missing in backup");
+                        changes[s] = value;
+                    }
+                }
+                catch (Exception ex) { foreach (var s in specs.Where(x => x.VSync == game)) changes.Remove(s); errors.Add(path + ": " + ex.Message); }
+            }
+            Apply(changes, false);
+            if (errors.Count != 0) Result.Text += "\n" + string.Join("\n", errors);
+        }
+        void Unlock_Click(object sender, RoutedEventArgs e)
+        {
+            if (selected == null || !CanWrite()) return;
+            var errors = new List<string>();
+            foreach (var path in new[] { selected.Riot, selected.Game }.Where(p => p != null))
+                try { File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly); errors.Add(path + ": " + T("đã mở khóa", "unlocked")); }
+                catch (Exception ex) { errors.Add(path + ": " + ex.Message); }
+            Refresh(); Result.Text = string.Join("\n", errors);
+        }
+
+        sealed class IniFile
+        {
+            readonly byte[] original; readonly Encoding encoding; readonly byte[] preamble; readonly List<string> lines; readonly string newline;
+            IniFile(byte[] bytes, Encoding enc, byte[] bom, string text)
+            {
+                original = bytes; encoding = enc; preamble = bom; newline = text.Contains("\r\n") ? "\r\n" : text.Contains("\n") ? "\n" : "\r";
+                lines = Regex.Matches(text, @"[^\r\n]*(?:\r\n|\r|\n|$)").Cast<Match>().Select(m => m.Value).Where(x => x.Length != 0).ToList();
+            }
+            public static IniFile Read(string path)
+            {
+                byte[] bytes = File.ReadAllBytes(path); Encoding enc; int skip = 0;
+                if (bytes.Length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf) { enc = new UTF8Encoding(false, true); skip = 3; }
+                else if (bytes.Length >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) { enc = new UnicodeEncoding(false, false, true); skip = 2; }
+                else if (bytes.Length >= 2 && bytes[0] == 0xfe && bytes[1] == 0xff) { enc = new UnicodeEncoding(true, false, true); skip = 2; }
+                else { enc = new UTF8Encoding(false, true); try { enc.GetString(bytes); } catch (DecoderFallbackException) { enc = Encoding.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback); } }
+                string text = enc.GetString(bytes, skip, bytes.Length - skip);
+                if (text.IndexOf('\0') >= 0) throw new IOException("Unsupported or malformed encoding");
+                return new IniFile(bytes, enc, bytes.Take(skip).ToArray(), text);
+            }
+            static string Content(string line) { return line.TrimEnd('\r', '\n'); }
+            static string Ending(string line) { return line.Substring(Content(line).Length); }
+            List<int> Sections(string name)
+            {
+                var result = new List<int>();
+                for (int i = 0; i < lines.Count; i++) if (string.Equals(Content(lines[i]).Trim(), "[" + name + "]", StringComparison.OrdinalIgnoreCase)) result.Add(i);
+                return result;
+            }
+            List<int> Find(string section, string key)
+            {
+                var sections = Sections(section); if (sections.Count != 1) throw new IOException("Missing or duplicate section: [" + section + "]");
+                var found = new List<int>();
+                for (int i = sections[0] + 1; i < lines.Count; i++)
+                {
+                    string line = Content(lines[i]).Trim(); if (line.StartsWith("[")) break;
+                    if (line.StartsWith(";") || line.StartsWith("#")) continue;
+                    int eq = line.IndexOf('='); if (eq < 0) continue;
+                    if (string.Equals(line.Substring(0, eq).Trim(), key, StringComparison.OrdinalIgnoreCase)) found.Add(i);
+                }
+                if (found.Count > 1) throw new IOException("Duplicate key: " + key); return found;
+            }
+            public string Get(string section, string key)
+            {
+                var found = Find(section, key); if (found.Count == 0) return Missing;
+                string line = Content(lines[found[0]]); string value = line.Substring(line.IndexOf('=') + 1).Trim();
+                int comment = value.IndexOfAny(new[] { ';', '#' }); if (comment >= 0) value = value.Substring(0, comment).TrimEnd();
+                return value;
+            }
+            public void Set(string section, Dictionary<string, string> values, bool requireExisting)
+            {
+                foreach (var pair in values)
+                {
+                    var found = Find(section, pair.Key);
+                    if (requireExisting && found.Count == 0) throw new IOException("Missing key: " + pair.Key);
+                    if (found.Count == 0 && pair.Value == Missing) continue;
+                    if (found.Count == 0)
+                    {
+                        int at = Sections(section)[0] + 1;
+                        if (Ending(lines[at - 1]).Length == 0) lines[at - 1] += newline;
+                        lines.Insert(at, pair.Key + "=" + pair.Value + newline); continue;
+                    }
+                    int index = found[0];
+                    if (pair.Value == Missing)
+                    {
+                        string removed = Content(lines[index]); int pos = removed.IndexOf('='); int commentAt = removed.IndexOfAny(new[] { ';', '#' }, pos + 1);
+                        if (commentAt >= 0) lines[index] = removed.Substring(0, removed.Length - removed.TrimStart().Length) + removed.Substring(commentAt) + Ending(lines[index]);
+                        else lines.RemoveAt(index);
                         continue;
                     }
-                    if (applicable.Any(pair => ReadQuality(data, pair.Key) != pair.Value))
-                    {
-                        foreach (var pair in applicable)
-                            data["ScalabilityGroups"][pair.Key] = pair.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        ConfigFiles.Save(path, GetBackupPath(path), temp => parser.WriteFile(temp, data));
-                        written++;
-                    }
-
-                    var readBack = parser.ReadFile(path);
-                    if (applicable.Any(pair => ReadQuality(readBack, pair.Key) != pair.Value))
-                        throw new IOException(Loc.T("Giá trị đọc lại không khớp.", "Read-back values do not match."));
-                    verified++;
-                }
-                catch (Exception ex)
-                {
-                    errors.Add(path + ": " + ex.Message);
+                    string old = Content(lines[index]); int eq = old.IndexOf('='); string tail = old.Substring(eq + 1); int comment = tail.IndexOfAny(new[] { ';', '#' });
+                    string suffix = comment >= 0 ? " " + tail.Substring(comment) : "";
+                    lines[index] = old.Substring(0, eq + 1) + pair.Value + suffix + Ending(lines[index]);
                 }
             }
-
-            StartUP();
-            string vi = "Đã kiểm tra trên file: " + verified + "/" + _fnames.Count +
-                " • Đã ghi: " + written + " • Bỏ qua file: " + skipped + " • Bỏ qua khóa: " + skippedKeys +
-                " • Lỗi: " + errors.Count + ". Chưa xác nhận trong game.";
-            string en = "Verified on disk: " + verified + "/" + _fnames.Count +
-                " • Written: " + written + " • Files skipped: " + skipped + " • Keys skipped: " + skippedKeys +
-                " • Errors: " + errors.Count + ". Not confirmed in-game.";
-            if (written == 0 && verified > 0 && errors.Count == 0)
+            public void Write(string path, string backup)
             {
-                vi += " Các khóa có sẵn đã ở mức đã chọn.";
-                en += " Existing keys were already at the selected levels.";
+                if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0) throw new IOException("Read-Only: unlock the selected account first");
+                if (!File.ReadAllBytes(path).SequenceEqual(original)) throw new IOException("File changed during save; reload and retry");
+                Directory.CreateDirectory(Path.GetDirectoryName(backup));
+                if (!File.Exists(backup))
+                {
+                    string backupTemp = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    try
+                    {
+                        using (var b = new FileStream(backupTemp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) b.Write(original, 0, original.Length);
+                        try { File.Move(backupTemp, backup); }
+                        catch (IOException) { if (!File.Exists(backup)) throw; }
+                    }
+                    finally { if (File.Exists(backupTemp)) File.Delete(backupTemp); }
+                }
+                string temp = Path.Combine(Path.GetDirectoryName(path), ".riotoptimizer-" + Guid.NewGuid().ToString("N") + ".tmp");
+                try
+                {
+                    byte[] body = encoding.GetBytes(string.Concat(lines));
+                    using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { output.Write(preamble, 0, preamble.Length); output.Write(body, 0, body.Length); }
+                    if (!File.ReadAllBytes(path).SequenceEqual(original)) throw new IOException("File changed during save; reload and retry");
+                    File.Replace(temp, path, null);
+                    File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
             }
-            SetResult(vi, en);
-            if (errors.Count > 0 || skippedKeys > 0)
-                MessageBox.Show(Loc.T(vi, en) + (errors.Count > 0 ? "\n\n" + string.Join("\n", errors) : ""),
-                    Loc.T("Kết quả lưu file", "File save result"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }
