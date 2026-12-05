@@ -310,7 +310,7 @@ namespace ValorantResFix
                     "RiotOptimizer v2.5\n\n" +
                     "Công cụ mã nguồn mở tối ưu FPS tất cả-trong-một cho VALORANT và Liên Minh Huyền Thoại.\n\n" +
                     "Tính năng chính:\n" +
-                    "• VALORANT: Hạ độ phân giải nội bộ (Resolution Quality), chỉnh đầy đủ thông số đồ họa, đồng bộ tự động tất cả tài khoản.\n" +
+                    "• VALORANT: Chỉnh các nhóm đồ họa có sẵn (thử nghiệm), kiểm tra lại file sau khi lưu. Resolution Quality đã tắt; hiệu quả trong game chưa xác minh.\n" +
                     "• Liên Minh Huyền Thoại: Cấu hình giảm trễ input tối đa, tắt ánh sáng mặt trời/sinh vật cảnh, tối ưu giao diện HUD.\n" +
                     "• Khôi phục bản sao lưu cho cả 2 tựa game.\n\n" +
                     "Tác giả & Đóng góp:\n" +
@@ -327,7 +327,7 @@ namespace ValorantResFix
                     "RiotOptimizer v2.5\n\n" +
                     "An open-source all-in-one optimizer for Riot Games titles (VALORANT & League of Legends).\n\n" +
                     "Key Features:\n" +
-                    "• VALORANT: Internal resolution scaling, all scalability groups, automatic multi-account sync.\n" +
+                    "• VALORANT: Experimental editing of existing scalability groups, on-disk verification. Resolution Quality is disabled; in-game effects are unverified.\n" +
                     "• League of Legends: Low-latency presets, godrays/eyecandy removal, HUD optimizations.\n" +
                     "• Backup restoration for both games.\n\n" +
                     "Credits:\n" +

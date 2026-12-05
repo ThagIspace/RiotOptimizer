@@ -40,22 +40,8 @@
             <TextBlock Name="SourceTxt" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="#FFC078" Margin="4,0,4,6"/>
             <TextBlock Name="ConfigWarningTxt" TextWrapping="Wrap" Foreground="#FFC078" Margin="4,0,4,4" Visibility="Collapsed"/>
             <StackPanel Name="SettingsPanel">
-                <Grid Margin="8,0,8,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="50"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Name="ResolutionLbl" VerticalAlignment="Center" Margin="0,0,12,0" Text="Tỷ lệ độ phân giải"/>
-                    <Slider Name="ResqualityBox" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="ResolutionChanged" VerticalAlignment="Center"/>
-                    <TextBlock Name="ResolutionValueTxt" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="Bold"/>
-                </Grid>
-                <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,4">
-                    <Button Content="50%" Tag="50" Click="ResolutionPreset_Click" Style="{DynamicResource MaterialDesignOutlinedButton}" Height="26" Padding="9,0" Margin="3"/>
-                    <Button Content="60%" Tag="60" Click="ResolutionPreset_Click" Style="{DynamicResource MaterialDesignOutlinedButton}" Height="26" Padding="9,0" Margin="3"/>
-                    <Button Content="75%" Tag="75" Click="ResolutionPreset_Click" Style="{DynamicResource MaterialDesignOutlinedButton}" Height="26" Padding="9,0" Margin="3"/>
-                    <Button Content="100%" Tag="100" Click="ResolutionPreset_Click" Style="{DynamicResource MaterialDesignOutlinedButton}" Height="26" Padding="9,0" Margin="3"/>
-                </WrapPanel>
+                <TextBlock Name="ResolutionLbl" Margin="8,0,8,6" Foreground="#FFC078" TextWrapping="Wrap"/>
+                <TextBlock Name="ValScaleHintTxt" Margin="8,3" Foreground="#87CEFA" FontSize="12" TextWrapping="Wrap"/>
                 <WrapPanel HorizontalAlignment="Center">
                 <Grid Width="330" Margin="8,3">
                     <Grid.ColumnDefinitions>
@@ -104,11 +90,10 @@
                     <ComboBox x:Name="ReflectionQBox" Grid.Row="4" Grid.Column="1" Height="30" VerticalAlignment="Center" IsEditable="False" SelectionChanged="SettingsChanged"/>
                 </Grid>
                 </WrapPanel>
-                <TextBlock Name="ValScaleHintTxt" Margin="8,3" Foreground="#87CEFA" FontSize="12" TextWrapping="Wrap"/>
             </StackPanel>
             <WrapPanel HorizontalAlignment="Center" Margin="0,4,0,0">
                 <Button Name="SaveBtn" Click="SaveBtn_Click" MinWidth="120" Margin="4" Padding="12,0">Lưu thay đổi</Button>
-                <Button Name="ApplyLowBtn" Click="ApplyLowBtn_Click" MinWidth="140" Margin="4" Padding="12,0" Style="{DynamicResource MaterialDesignOutlinedButton}" Foreground="#87CEFA" BorderBrush="#87CEFA">Tối ưu FPS (Low)</Button>
+                <Button Name="ApplyLowBtn" Click="ApplyLowBtn_Click" MinWidth="140" Margin="4" Padding="12,0" Style="{DynamicResource MaterialDesignOutlinedButton}" Foreground="#87CEFA" BorderBrush="#87CEFA">Đặt mức 0 (thử nghiệm)</Button>
                 <Button Name="resDefBtn" Click="resDefBtn_Click" MinWidth="168" Margin="4" Padding="12,0" Style="{DynamicResource MaterialDesignOutlinedButton}" Foreground="LightCoral" BorderBrush="LightCoral">
                     <StackPanel Orientation="Horizontal">
                         <materialDesign:PackIcon Kind="Restore" VerticalAlignment="Center" Margin="0,0,6,0"/>

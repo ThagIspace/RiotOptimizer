@@ -1,16 +1,16 @@
 # RiotOptimizer v2.5
 
-An open-source, lightweight all-in-one optimizer for Riot Games titles (**VALORANT** & **League of Legends**). Boosts FPS, reduces input latency, and stabilizes framerates for low-end PCs and competitive players.
+An open-source, lightweight all-in-one optimizer for Riot Games titles (**VALORANT** & **League of Legends**). Edits client configuration files; actual FPS, latency and graphics effects depend on game support.
 
 ---
 
 ## 🚀 Tính năng nổi bật (Features)
 
 ### 🎯 VALORANT
-- **Hạ Resolution Quality:** Chỉnh độ phân giải nội bộ (ví dụ: 60%, 70%) giúp tăng FPS đột biến mà vẫn giữ độ phân giải màn hình sắc nét.
-- **Tùy chỉnh 11 Scalability Groups:** Đầy đủ các thiết lập ẩn (`GlobalIllumination`, `ReflectionQuality`, `ViewDistance`, `Shading`,...).
-- **Đồng bộ đa tài khoản tự động:** Tự động quét toàn bộ ổ đĩa và áp dụng cấu hình cho tất cả tài khoản VALORANT trên máy.
-- **Tự động khóa Read-Only:** Ngăn game tự reset cấu hình đồ họa khi vào trận.
+- **Resolution Quality:** Đã tắt chỉnh sửa vì có thể không còn tác dụng. Dùng thiết lập độ phân giải trong game; tool không ghi đè khóa cũ.
+- **Scalability Groups (thử nghiệm):** Chọn mức 0–3 cho các khóa số nguyên có sẵn. Không thêm khóa thiếu; giữ nguyên giá trị chưa chọn. Hiệu quả của từng nhóm trên phiên bản VALORANT hiện tại chưa xác minh.
+- **Đồng bộ đa tài khoản:** Quét file cấu hình và ghi các khóa tương ứng trong danh sách; đọc lại giá trị sau khi lưu để xác nhận nội dung trên đĩa, không phải hiệu quả trong game.
+- **Read-Only:** Khóa file đã thay đổi để hạn chế ghi đè; không đảm bảo game sử dụng giá trị đó.
 
 ### ⚔️ LEAGUE OF LEGENDS (Liên Minh Huyền Thoại)
 - **Tối ưu độ trễ (Input Latency):** Thiết lập Fullscreen độc quyền, tắt V-Sync.
@@ -25,8 +25,8 @@ An open-source, lightweight all-in-one optimizer for Riot Games titles (**VALORA
 ---
 
 ## 🛡️ An Toàn & Tuân Thủ Riot Vanguard (Safety)
-- **100% An toàn:** Không can thiệp bộ nhớ RAM, không inject DLL hay sửa đổi file thực thi của game.
-- **Hợp lệ:** Chỉ chỉnh sửa các file cấu hình client hợp lệ của Riot (`GameUserSettings.ini` và `game.cfg`).
+- **Phạm vi chỉnh sửa:** Không can thiệp bộ nhớ RAM, không inject DLL hay sửa đổi file thực thi của game.
+- Chỉ chỉnh sửa file cấu hình text (`GameUserSettings.ini` và `game.cfg`); không đảm bảo tương thích với chính sách hoặc anti-cheat của Riot.
 
 ---
 
@@ -39,8 +39,8 @@ Nhánh `main` chứa mã nguồn v2.5. Để dùng phiên bản này, mở `Valo
 1. Tắt VALORANT / LMHT trước khi mở tool.
 2. Mở file **`RiotOptimizer.exe`**.
 3. Chọn tab game muốn tối ưu (**VALORANT** hoặc **LEAGUE OF LEGENDS**).
-4. Bấm **Tối ưu FPS (Low)** để tự động áp dụng cấu hình tối đa FPS, hoặc tự chỉnh tay rồi bấm **Lưu thay đổi**.
-5. Vào game và trải nghiệm!
+4. Với VALORANT, chọn mức rồi bấm **Lưu thay đổi** hoặc **Đặt mức 0 (thử nghiệm)**; kết quả chỉ xác nhận giá trị trong file. Với LMHT, dùng preset Low hoặc chỉnh riêng.
+5. Vào game để tự đối chiếu hiệu quả; với VALORANT, nếu đã chỉnh Low từ trước hoặc game bỏ qua khóa, hình ảnh và FPS có thể không thay đổi.
 
 Để hoàn tác, bấm **Khôi phục bản sao lưu**. Thao tác này chép lại toàn bộ file từ bản sao, nên các chỉnh sửa thực hiện sau thời điểm sao lưu sẽ mất. Nếu file bị xóa, bấm **Chọn file** rồi nhập đường dẫn ban đầu của file.
 

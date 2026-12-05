@@ -31,10 +31,15 @@ namespace ValorantResFix
 
         private bool _updating = true;
         private bool _ready;
-        private bool _invalidResolution;
-        private string _cleanSettings;
+        private static readonly string[] QualityKeys = {
+            "sg.ViewDistanceQuality", "sg.AntiAliasingQuality", "sg.ShadowQuality", "sg.PostProcessQuality",
+            "sg.TextureQuality", "sg.EffectsQuality", "sg.FoliageQuality", "sg.ShadingQuality",
+            "sg.GlobalIlluminationQuality", "sg.ReflectionQuality"
+        };
+        private readonly int?[] _initialValues = new int?[QualityKeys.Length];
+        private readonly int[] _availableCounts = new int[QualityKeys.Length];
+        private readonly string[] _observedValues = new string[QualityKeys.Length];
         private string _resultVi = "", _resultEn = "";
-        private string _sourcePath;
         private bool _mixedSettings;
         private int _readCount;
         private ComboBox[] QualityBoxes => new[] { ViewDistanceQBox, AntiAliasisBox, ShadowQBox, PostProcessBox, TextureQBox, EffectQBox, FoliageQBox, ShadingQBox, GIQualityBox, ReflectionQBox };
@@ -63,29 +68,29 @@ namespace ValorantResFix
             {
                 TotalAccountsLbl.Text = "File cấu hình:";
                 SaveBtn.Content = "Lưu thay đổi";
-                SaveBtn.ToolTip = "Lưu thiết lập vào toàn bộ danh sách file";
-                ApplyLowBtn.Content = "Tối ưu FPS (Low)";
-                ApplyLowBtn.ToolTip = "Cài đặt cấu hình thấp nhất để tối đa hóa FPS";
+                SaveBtn.ToolTip = "Chỉ ghi thông số đã thay đổi và có sẵn trong file";
+                ApplyLowBtn.Content = "Đặt mức 0 (thử nghiệm)";
+                ApplyLowBtn.ToolTip = "Đặt các nhóm có sẵn về 0; chưa xác minh hiệu quả trong game";
                 ResDefBtnText.Text = "Khôi phục bản sao lưu";
                 BrowseBtn.Content = "Chọn file...";
                 resDefBtn.ToolTip = "Khôi phục các file có bản sao lưu và mở khóa file";
-                ValScaleHintTxt.Text = "Mức 4–5 chưa được xác minh trong game.";
+                ValScaleHintTxt.Text = "Thử nghiệm: mức 0–3, chỉ ghi khóa có sẵn. Khóa thiếu hoặc không hợp lệ được bỏ qua. Game có thể bỏ qua các mức này.";
             }
             else
             {
                 TotalAccountsLbl.Text = "Config files:";
                 SaveBtn.Content = "Save Changes";
-                SaveBtn.ToolTip = "Save settings to every listed config file";
-                ApplyLowBtn.Content = "Apply Low (FPS)";
-                ApplyLowBtn.ToolTip = "Optimal low settings for maximum FPS";
+                SaveBtn.ToolTip = "Write changed existing settings only";
+                ApplyLowBtn.Content = "Set level 0 (experimental)";
+                ApplyLowBtn.ToolTip = "Set existing groups to 0; in-game effects are unverified";
                 ResDefBtnText.Text = "Restore Backup";
                 BrowseBtn.Content = "Browse...";
                 resDefBtn.ToolTip = "Restore and unlock configs with backups";
-                ValScaleHintTxt.Text = "Levels 4–5 are not verified in-game.";
+                ValScaleHintTxt.Text = "Experimental: levels 0–3, existing keys only. Missing or invalid keys are skipped. The game may ignore these levels.";
             }
             ReloadBtn.Content = Loc.T("Tải lại cấu hình", "Reload config");
-            FilesExpander.Header = Loc.T("Toàn bộ file sẽ được áp dụng", "All target config files");
-            ResolutionLbl.Text = Loc.T("Tỷ lệ độ phân giải", "Resolution quality");
+            FilesExpander.Header = Loc.T("Danh sách file cấu hình", "Listed config files");
+            ResolutionLbl.Text = Loc.T("Resolution Quality: đã tắt vì có thể không còn tác dụng. Hãy chỉnh độ phân giải trong game.", "Resolution Quality: disabled because it may no longer work. Use the in-game resolution setting.");
             ViewDistanceLbl.Text = Loc.T("Khoảng cách hiển thị", "View distance");
             AntiAliasingLbl.Text = Loc.T("Khử răng cưa", "Anti-aliasing");
             ShadowLbl.Text = Loc.T("Đổ bóng", "Shadows");
@@ -98,18 +103,48 @@ namespace ValorantResFix
             ReflectionLbl.Text = Loc.T("Phản chiếu", "Reflections");
             bool wasUpdating = _updating;
             _updating = true;
-            foreach (var box in QualityBoxes)
-                UiSettings.SetQuality(box, 5, UiSettings.Selected(box));
+            for (int i = 0; i < QualityKeys.Length; i++)
+                SetQualityBox(i, UiSettings.Selected(QualityBoxes[i]));
             _updating = wasUpdating;
             RefreshStatus();
         }
 
-        private bool HasChanges => _ready && (_cleanSettings != CurrentSettings());
+        private bool HasChanges => _ready && PendingChanges().Count > 0;
 
-        private string CurrentSettings()
+        private Dictionary<string, int> PendingChanges()
         {
-            return (_invalidResolution ? "invalid" : ResqualityBox.Value.ToString()) + "|" +
-                string.Join("|", QualityBoxes.Select(b => UiSettings.Selected(b)?.ToString() ?? "-"));
+            var changes = new Dictionary<string, int>();
+            for (int i = 0; i < QualityKeys.Length; i++)
+            {
+                int? value = UiSettings.Selected(QualityBoxes[i]);
+                if (_availableCounts[i] > 0 && value.HasValue && value.Value >= 0 &&
+                    value.Value <= 3 && value != _initialValues[i])
+                    changes.Add(QualityKeys[i], value.Value);
+            }
+            return changes;
+        }
+
+        private void SetQualityBox(int index, int? selected)
+        {
+            var box = QualityBoxes[index];
+            var choices = new List<UiSettings.Choice>
+            {
+                new UiSettings.Choice { Value = -1, Label = _availableCounts[index] == 0
+                    ? Loc.T("Không có", "Unavailable")
+                    : Loc.T("Giữ nguyên", "Keep unchanged") }
+            };
+            string[] labels = { Loc.T("Thấp", "Low"), Loc.T("Trung bình", "Medium"), Loc.T("Cao", "High"), "Ultra" };
+            for (int value = 0; value <= 3; value++)
+                choices.Add(new UiSettings.Choice { Value = value, Label = value + " — " + labels[value] });
+            box.DisplayMemberPath = "Label";
+            box.SelectedValuePath = "Value";
+            box.ItemsSource = choices;
+            box.SelectedValue = selected.HasValue && selected.Value >= 0 && selected.Value <= 3
+                ? selected.Value : -1;
+            box.IsEnabled = _availableCounts[index] > 0;
+            box.ToolTip = QualityKeys[index] + ": " + _availableCounts[index] + "/" + _fnames.Count +
+                Loc.T(" file có giá trị đọc được. Giá trị: ", " files have a readable value. Values: ") +
+                (_observedValues[index] ?? "—") + Loc.T(". Chưa xác minh trong game.", ". Not verified in-game.");
         }
 
         private void SettingsChanged(object sender, RoutedEventArgs e)
@@ -117,30 +152,14 @@ namespace ValorantResFix
             if (!_updating && _ready) UpdateDirty();
         }
 
-        private void ResolutionChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        {
-            if (ResolutionValueTxt == null) return;
-            if (!_updating) _invalidResolution = false;
-            ResolutionValueTxt.Text = _invalidResolution ? "!" : ((int)ResqualityBox.Value) + "%";
-            SettingsChanged(sender, e);
-        }
-
-        private void ResolutionPreset_Click(object sender, RoutedEventArgs e)
-        {
-            _invalidResolution = false;
-            ResqualityBox.Value = int.Parse((string)((Button)sender).Tag);
-            ResolutionValueTxt.Text = ((int)ResqualityBox.Value) + "%";
-            UpdateDirty();
-        }
-
         private void UpdateDirty()
         {
             DirtyStatusTxt.Text = HasChanges ? Loc.T("Chưa lưu", "Unsaved") : "";
-            bool valid = !_invalidResolution && QualityBoxes.All(b =>
-                UiSettings.Selected(b).HasValue && UiSettings.Selected(b).Value >= 0 && UiSettings.Selected(b).Value <= 5);
-            SaveBtn.IsEnabled = _ready && valid;
-            ConfigWarningTxt.Text = Loc.T("Có giá trị ngoài phạm vi. Hãy chọn lại trước khi lưu.", "Out-of-range settings. Select valid values before saving.");
-            ConfigWarningTxt.Visibility = _ready && !valid ? Visibility.Visible : Visibility.Collapsed;
+            SaveBtn.IsEnabled = HasChanges;
+            ApplyLowBtn.IsEnabled = _ready && _availableCounts.Any(count => count > 0);
+            ConfigWarningTxt.Text = Loc.T("Không tìm thấy nhóm đồ họa có thể chỉnh trong danh sách file.", "No editable scalability groups found in the listed files.");
+            ConfigWarningTxt.Visibility = _ready && !_availableCounts.Any(count => count > 0)
+                ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void RefreshStatus()
@@ -150,9 +169,9 @@ namespace ValorantResFix
             TotalFileTxt.Text = _readCount + "/" + _fnames.Count;
             resDefBtn.IsEnabled = _fnames.Any(p => File.Exists(GetBackupPath(p))) || HasLegacyBackup();
             ResultTxt.Text = Loc.T(_resultVi, _resultEn);
-            SourceTxt.Text = _sourcePath == null ? Loc.T("Không đọc được cấu hình.", "No readable config.") :
-                (_mixedSettings ? Loc.T("Các file có thiết lập khác nhau. Đang hiển thị: ", "Configs differ. Showing: ") :
-                Loc.T("Đang hiển thị: ", "Showing: ")) + _sourcePath;
+            SourceTxt.Text = !_ready ? Loc.T("Không đọc được cấu hình.", "No readable config.") :
+                (_mixedSettings ? Loc.T("Các file khác nhau: Giữ nguyên = không ghi đè.", "Configs differ: Keep unchanged preserves existing values.") :
+                Loc.T("Giá trị đọc từ file; chưa xác nhận trong game.", "Values read from files; not confirmed in-game."));
             UpdateDirty();
         }
 
@@ -171,21 +190,20 @@ namespace ValorantResFix
         private bool ConfirmTargets()
         {
             return _fnames.Count <= 1 || MessageBox.Show(
-                Loc.T("Áp dụng cùng một thiết lập cho toàn bộ ", "Apply the same settings to all ") + _fnames.Count +
-                Loc.T(" file trong danh sách?", " listed config files?"),
+                Loc.T("Ghi các thông số đã chọn vào các file có khóa tương ứng trong danh sách (", "Write selected settings to files containing the corresponding keys (") + _fnames.Count +
+                Loc.T(" file)?", " files)?"),
                 Loc.T("Xác nhận phạm vi", "Confirm targets"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) == MessageBoxResult.Yes;
         }
 
-        private int ParseIniInt(string val, int defaultVal)
+        private static int? ReadQuality(IniData data, string key)
         {
-            if (string.IsNullOrWhiteSpace(val)) return defaultVal;
-            decimal result;
-            if (decimal.TryParse(val, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out result))
-            {
-                return (int)result;
-            }
-            return defaultVal;
+            if (!data.Sections.ContainsSection("ScalabilityGroups")) return null;
+            var section = data["ScalabilityGroups"];
+            if (!section.ContainsKey(key)) return null;
+            int value;
+            return int.TryParse(section[key], System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out value) ? (int?)value : null;
         }
 
         private bool IsValorantRunning()
@@ -212,242 +230,68 @@ namespace ValorantResFix
             _updating = true;
             _ready = false;
             _resultVi = _resultEn = "";
-            _invalidResolution = false;
-            _sourcePath = null;
             _mixedSettings = false;
             var failedFiles = new List<string>();
-            var loaded = new List<ScalabilityGroups>();
-            foreach (var s in _fnames)
+            var loaded = new List<IniData>();
+            foreach (var path in _fnames)
             {
-                try
-                {
-                    IniData data = parser.ReadFile(s);
-                    ScalabilityGroups sg = new ScalabilityGroups();
-
-                    var sgSection = data["ScalabilityGroups"];
-                    if (sgSection == null)
-                    {
-                        data.Sections.AddSection("ScalabilityGroups");
-                        sgSection = data["ScalabilityGroups"];
-                    }
-
-                    // ResolutionQuality defaults to 100 if omitted in ini
-                    sg.ResolutionQuality = ParseIniInt(sgSection["sg.ResolutionQuality"], 100);
-                    sg.ViewDistanceQuality = ParseIniInt(sgSection["sg.ViewDistanceQuality"], 3);
-                    sg.AntiAliasingQuality = ParseIniInt(sgSection["sg.AntiAliasingQuality"], 3);
-                    sg.ShadowQuality = ParseIniInt(sgSection["sg.ShadowQuality"], 3);
-                    sg.PostProcessQuality = ParseIniInt(sgSection["sg.PostProcessQuality"], 3);
-                    sg.TextureQuality = ParseIniInt(sgSection["sg.TextureQuality"], 0);
-                    sg.EffectsQuality = ParseIniInt(sgSection["sg.EffectsQuality"], 3);
-                    sg.FoliageQuality = ParseIniInt(sgSection["sg.FoliageQuality"], 3);
-                    sg.ShadingQuality = ParseIniInt(sgSection["sg.ShadingQuality"], 3);
-                    sg.GlobalIlluminationQuality = ParseIniInt(sgSection["sg.GlobalIlluminationQuality"], 3);
-                    sg.ReflectionQuality = ParseIniInt(sgSection["sg.ReflectionQuality"], 3);
-
-                    sg.FilePath = s;
-                    loaded.Add(sg);
-                }
-                catch (Exception ex)
-                {
-                    failedFiles.Add(s + ": " + ex.Message);
-                }
+                try { loaded.Add(parser.ReadFile(path)); }
+                catch (Exception ex) { failedFiles.Add(path + ": " + ex.Message); }
             }
 
             _readCount = loaded.Count;
             FilesList.ItemsSource = _fnames.ToArray();
             _ready = loaded.Count > 0;
             SettingsPanel.IsEnabled = _ready;
-            ApplyLowBtn.IsEnabled = _ready;
-            if (_ready)
+            for (int i = 0; i < QualityKeys.Length; i++)
             {
-                _sourcePath = loaded[0].FilePath;
-                _mixedSettings = loaded.Skip(1).Any(g => !GroupValues(g).SequenceEqual(GroupValues(loaded[0])));
-                ShowSettings(loaded[0]);
+                var values = loaded.Select(data => ReadQuality(data, QualityKeys[i])).ToList();
+                var present = values.Where(value => value.HasValue).Select(value => value.Value).ToList();
+                _availableCounts[i] = present.Count;
+                _observedValues[i] = present.Count == 0 ? "—" : string.Join(", ", present.Distinct().OrderBy(value => value));
+                _initialValues[i] = present.Count > 0 && present.Distinct().Count() == 1 &&
+                    present[0] >= 0 && present[0] <= 3 ? (int?)present[0] : null;
+                if (values.Distinct().Count() > 1) _mixedSettings = true;
+                SetQualityBox(i, _initialValues[i]);
             }
-            else
-            {
-                foreach (var box in QualityBoxes) UiSettings.SetQuality(box, 5, null);
-                ResqualityBox.Value = 0;
-                ResolutionValueTxt.Text = "—";
-            }
-            _cleanSettings = CurrentSettings();
+
             _updating = false;
             RefreshStatus();
-
             if (failedFiles.Count > 0)
                 MessageBox.Show(
                     Loc.T("Chưa đọc được các file sau. Bạn vẫn có thể khôi phục file có bản sao lưu:\n",
                           "The following files could not be read. You can still restore files with a backup:\n") + string.Join("\n", failedFiles),
                     Loc.T("Cảnh báo", "Warning"));
+        }
 
+        private bool ConfirmGameClosed()
+        {
+            if (!IsValorantRunning()) return true;
+            MessageBox.Show(
+                Loc.T("Hãy đóng VALORANT trước khi lưu để tránh game ghi đè cấu hình.", "Close VALORANT before saving to avoid configuration overwrites."),
+                Loc.T("VALORANT đang chạy", "VALORANT running"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
         }
 
         private void SaveBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (IsValorantRunning())
-            {
-                var answer = MessageBox.Show(
-                    Loc.T("VALORANT hiện đang chạy!\n\nVui lòng đóng VALORANT trước khi lưu để tránh bị game ghi đè mất cấu hình khi thoát.\n\nBạn có muốn tiếp tục lưu không?",
-                          "VALORANT is currently running!\n\nPlease close VALORANT before applying changes, otherwise the game may overwrite them upon closing.\n\nDo you want to save anyway?"),
-                    Loc.T("Cảnh báo: VALORANT đang chạy", "VALORANT Running"),
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-                if (answer != MessageBoxResult.Yes) return;
-            }
-
-            ScalabilityGroups sg = new ScalabilityGroups();
-
-            // 1st validation - try convert str to int
-            try
-            {
-                sg.ResolutionQuality = (int)ResqualityBox.Value;
-                sg.ViewDistanceQuality = UiSettings.Selected(ViewDistanceQBox).Value;
-                sg.AntiAliasingQuality = UiSettings.Selected(AntiAliasisBox).Value;
-                sg.ShadowQuality = UiSettings.Selected(ShadowQBox).Value;
-                sg.PostProcessQuality = UiSettings.Selected(PostProcessBox).Value;
-                sg.TextureQuality = UiSettings.Selected(TextureQBox).Value;
-                sg.EffectsQuality = UiSettings.Selected(EffectQBox).Value;
-                sg.FoliageQuality = UiSettings.Selected(FoliageQBox).Value;
-                sg.ShadingQuality = UiSettings.Selected(ShadingQBox).Value;
-                sg.GlobalIlluminationQuality = UiSettings.Selected(GIQualityBox).Value;
-                sg.ReflectionQuality = UiSettings.Selected(ReflectionQBox).Value;
-            }
-            catch
-            {
-                MessageBox.Show(
-                    Loc.T("Vui lòng chọn các mức đồ họa hợp lệ.",
-                          "Select valid graphics quality levels."),
-                    Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            // 2nd validation - value within range
-            if (sg.ResolutionQuality < 0 || sg.ResolutionQuality > 100)
-            {
-                MessageBox.Show(Loc.T("Giá trị Resolution Quality không hợp lệ (0-100).", "Invalid Value for Resolution Quality (0-100)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.ViewDistanceQuality < 0 || sg.ViewDistanceQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị View Distance Quality không hợp lệ (0-5).", "Invalid Value for View Distance Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.AntiAliasingQuality < 0 || sg.AntiAliasingQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Anti-Aliasing Quality không hợp lệ (0-5).", "Invalid Value for Anti-Aliasing Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.ShadowQuality < 0 || sg.ShadowQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Shadow Quality không hợp lệ (0-5).", "Invalid Value for Shadow Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.PostProcessQuality < 0 || sg.PostProcessQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Post-Process Quality không hợp lệ (0-5).", "Invalid Value for Post-Process Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.TextureQuality < 0 || sg.TextureQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Texture Quality không hợp lệ (0-5).", "Invalid Value for Texture Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.EffectsQuality < 0 || sg.EffectsQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Effects Quality không hợp lệ (0-5).", "Invalid Value for Effects Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.FoliageQuality < 0 || sg.FoliageQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Foliage Quality không hợp lệ (0-5).", "Invalid Value for Foliage Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.ShadingQuality < 0 || sg.ShadingQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Shading Quality không hợp lệ (0-5).", "Invalid Value for Shading Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.GlobalIlluminationQuality < 0 || sg.GlobalIlluminationQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Global Illumination Quality không hợp lệ (0-5).", "Invalid Value for Global Illumination Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (sg.ReflectionQuality < 0 || sg.ReflectionQuality > 5)
-            {
-                MessageBox.Show(Loc.T("Giá trị Reflection Quality không hợp lệ (0-5).", "Invalid Value for Reflection Quality (0-5)."), Loc.T("Lỗi", "Error"));
-                return;
-            }
-
-            if (!ConfirmTargets() || !SaveChanges(sg)) return;
-            StartUP();
-            SetResult("Đã lưu cấu hình vào các file trong danh sách.", "Saved settings to the listed files.");
+            var changes = PendingChanges();
+            if (changes.Count == 0 || !ConfirmGameClosed() || !ConfirmTargets()) return;
+            SaveChanges(changes);
         }
 
         private void ApplyLowBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (!UiSettings.ConfirmDiscard(HasChanges)) return;
-            if (IsValorantRunning())
-            {
-                var answer = MessageBox.Show(
-                    Loc.T("VALORANT hiện đang chạy!\n\nVui lòng đóng VALORANT trước khi áp dụng cấu hình.\n\nBạn có muốn tiếp tục áp dụng không?",
-                          "VALORANT is currently running!\n\nPlease close VALORANT before applying changes.\n\nDo you want to apply anyway?"),
-                    Loc.T("Cảnh báo: VALORANT đang chạy", "VALORANT Running"),
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-                if (answer != MessageBoxResult.Yes) return;
-            }
-
-            // Maximum FPS competitive preset
-            ScalabilityGroups sg = new ScalabilityGroups
-            {
-                ResolutionQuality = 60,
-                ViewDistanceQuality = 1,
-                AntiAliasingQuality = 0,
-                ShadowQuality = 0,
-                PostProcessQuality = 0,
-                TextureQuality = 0,
-                EffectsQuality = 0,
-                FoliageQuality = 0,
-                ShadingQuality = 0,
-                GlobalIlluminationQuality = 0,
-                ReflectionQuality = 0
-            };
-
-            if (!ConfirmTargets() || !SaveChanges(sg)) return;
-            StartUP();
-            SetResult("Đã lưu preset FPS (60%).", "FPS preset saved (60%).");
-        }
-
-        private static int[] GroupValues(ScalabilityGroups sg)
-        {
-            return new[] { sg.ResolutionQuality, sg.ViewDistanceQuality, sg.AntiAliasingQuality, sg.ShadowQuality, sg.PostProcessQuality, sg.TextureQuality, sg.EffectsQuality, sg.FoliageQuality, sg.ShadingQuality, sg.GlobalIlluminationQuality, sg.ReflectionQuality };
-        }
-
-        private void ShowSettings(ScalabilityGroups sg)
-        {
-            _invalidResolution = sg.ResolutionQuality < 0 || sg.ResolutionQuality > 100;
-            ResqualityBox.Value = Math.Max(0, Math.Min(100, sg.ResolutionQuality));
-            ResolutionValueTxt.Text = _invalidResolution ? sg.ResolutionQuality + "% !" : ((int)ResqualityBox.Value) + "%";
-            UiSettings.SetQuality(ViewDistanceQBox, 5, sg.ViewDistanceQuality);
-            UiSettings.SetQuality(AntiAliasisBox, 5, sg.AntiAliasingQuality);
-            UiSettings.SetQuality(ShadowQBox, 5, sg.ShadowQuality);
-            UiSettings.SetQuality(PostProcessBox, 5, sg.PostProcessQuality);
-            UiSettings.SetQuality(TextureQBox, 5, sg.TextureQuality);
-            UiSettings.SetQuality(EffectQBox, 5, sg.EffectsQuality);
-            UiSettings.SetQuality(FoliageQBox, 5, sg.FoliageQuality);
-            UiSettings.SetQuality(ShadingQBox, 5, sg.ShadingQuality);
-            UiSettings.SetQuality(GIQualityBox, 5, sg.GlobalIlluminationQuality);
-            UiSettings.SetQuality(ReflectionQBox, 5, sg.ReflectionQuality);
+            if (!UiSettings.ConfirmDiscard(HasChanges) || !ConfirmGameClosed()) return;
+            var changes = QualityKeys.Where((key, i) => _availableCounts[i] > 0)
+                .ToDictionary(key => key, key => 0);
+            if (changes.Count == 0) return;
+            if (MessageBox.Show(
+                Loc.T("Đặt các nhóm có sẵn về 0? Đây chỉ là thử nghiệm; game có thể không áp dụng và FPS có thể không đổi. Resolution Quality sẽ không bị chỉnh.",
+                      "Set existing groups to 0? This is experimental; the game may ignore them and FPS may not change. Resolution Quality will not be modified."),
+                Loc.T("Xác nhận", "Confirm"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes ||
+                !ConfirmTargets()) return;
+            SaveChanges(changes);
         }
 
         private void resDefBtn_Click(object sender, RoutedEventArgs e)
@@ -538,43 +382,41 @@ namespace ValorantResFix
                 "A legacy Backup.dat was found. If you applied settings with the old version, use that version to restore the matching config before saving here. This version backs up each file's current contents.");
         }
 
-        private bool SaveChanges(ScalabilityGroups sg)
+        private void SaveChanges(Dictionary<string, int> changes)
         {
             if (HasLegacyBackup() && _fnames.Any(path => File.Exists(path) && !File.Exists(GetBackupPath(path))))
             {
                 if (MessageBox.Show(LegacyBackupNotice(), Loc.T("Tiếp tục lưu?", "Continue saving?"),
                     MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-                    return false;
+                    return;
             }
 
-            var saved = new List<string>();
+            int written = 0, verified = 0, skipped = 0, skippedKeys = 0;
             var errors = new List<string>();
             foreach (string path in _fnames)
             {
                 try
                 {
                     var data = parser.ReadFile(path);
-                    var settings = data["ScalabilityGroups"];
-                    if (settings == null)
+                    var applicable = changes.Where(pair => ReadQuality(data, pair.Key).HasValue).ToList();
+                    skippedKeys += changes.Count - applicable.Count;
+                    if (applicable.Count == 0)
                     {
-                        data.Sections.AddSection("ScalabilityGroups");
-                        settings = data["ScalabilityGroups"];
+                        skipped++;
+                        continue;
+                    }
+                    if (applicable.Any(pair => ReadQuality(data, pair.Key) != pair.Value))
+                    {
+                        foreach (var pair in applicable)
+                            data["ScalabilityGroups"][pair.Key] = pair.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        ConfigFiles.Save(path, GetBackupPath(path), temp => parser.WriteFile(temp, data));
+                        written++;
                     }
 
-                    settings["sg.ResolutionQuality"] = sg.ResolutionQuality + ".000000";
-                    settings["sg.ViewDistanceQuality"] = sg.ViewDistanceQuality.ToString();
-                    settings["sg.AntiAliasingQuality"] = sg.AntiAliasingQuality.ToString();
-                    settings["sg.ShadowQuality"] = sg.ShadowQuality.ToString();
-                    settings["sg.PostProcessQuality"] = sg.PostProcessQuality.ToString();
-                    settings["sg.TextureQuality"] = sg.TextureQuality.ToString();
-                    settings["sg.EffectsQuality"] = sg.EffectsQuality.ToString();
-                    settings["sg.FoliageQuality"] = sg.FoliageQuality.ToString();
-                    settings["sg.ShadingQuality"] = sg.ShadingQuality.ToString();
-                    settings["sg.GlobalIlluminationQuality"] = sg.GlobalIlluminationQuality.ToString();
-                    settings["sg.ReflectionQuality"] = sg.ReflectionQuality.ToString();
-
-                    ConfigFiles.Save(path, GetBackupPath(path), temp => parser.WriteFile(temp, data));
-                    saved.Add(path);
+                    var readBack = parser.ReadFile(path);
+                    if (applicable.Any(pair => ReadQuality(readBack, pair.Key) != pair.Value))
+                        throw new IOException(Loc.T("Giá trị đọc lại không khớp.", "Read-back values do not match."));
+                    verified++;
                 }
                 catch (Exception ex)
                 {
@@ -582,15 +424,22 @@ namespace ValorantResFix
                 }
             }
 
-            if (errors.Count == 0) return true;
-            string result = Loc.T("Đã lưu và khóa: ", "Saved and locked: ") + saved.Count + "/" + _fnames.Count;
-            if (saved.Count > 0) result += "\n" + string.Join("\n", saved);
-            result += Loc.T("\n\nCó lỗi:\n", "\n\nErrors:\n") + string.Join("\n", errors);
-            MessageBox.Show(result, Loc.T("Kết quả lưu", "Save result"));
             StartUP();
-            SetResult("Lưu chưa hoàn tất: " + saved.Count + "/" + _fnames.Count,
-                      "Save incomplete: " + saved.Count + "/" + _fnames.Count);
-            return false;
+            string vi = "Đã kiểm tra trên file: " + verified + "/" + _fnames.Count +
+                " • Đã ghi: " + written + " • Bỏ qua file: " + skipped + " • Bỏ qua khóa: " + skippedKeys +
+                " • Lỗi: " + errors.Count + ". Chưa xác nhận trong game.";
+            string en = "Verified on disk: " + verified + "/" + _fnames.Count +
+                " • Written: " + written + " • Files skipped: " + skipped + " • Keys skipped: " + skippedKeys +
+                " • Errors: " + errors.Count + ". Not confirmed in-game.";
+            if (written == 0 && verified > 0 && errors.Count == 0)
+            {
+                vi += " Các khóa có sẵn đã ở mức đã chọn.";
+                en += " Existing keys were already at the selected levels.";
+            }
+            SetResult(vi, en);
+            if (errors.Count > 0 || skippedKeys > 0)
+                MessageBox.Show(Loc.T(vi, en) + (errors.Count > 0 ? "\n\n" + string.Join("\n", errors) : ""),
+                    Loc.T("Kết quả lưu file", "File save result"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }
